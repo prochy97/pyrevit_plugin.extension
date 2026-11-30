@@ -1,22 +1,25 @@
 # TALO kódy (YIT)
 
-Premenuje typy prvkov a vyplní parametre podľa EIR YIT (kap. 6.4, Príloha A – TALO 2000).
+Premenuje typy prvkov podľa EIR YIT (kap. 6.4, Príloha A – TALO 2000). Parametre LOIN (1_Kategoria, IFC, Type Mark a ďalšie) rieši samostatné tlačidlo **LOIN**.
 
 ## Postup
 
-1. (Nepovinné) Označ prvky v modeli, alebo v okne použi **Vybrať prvky v modeli…**.
-2. Zvoľ kategóriu – vľavo sa zobrazia kódy z EIR, vpravo typy v projekte.
-3. Vľavo vyber jeden kód, vpravo jeden alebo viac typov a klikni na **Pripraviť náhľad**.
-4. Skontroluj, prípadne uprav nové názvy a klikni na **Zapísať do modelu**.
+1. **Výber konštrukcie** – zvoľ kategóriu a vyber jeden alebo viac typov (Ctrl / Shift). Prvky môžeš vybrať aj priamo v modeli tlačidlom **Vybrať prvky v modeli…**.
+2. **TALO kód** – vyber kód. Pri voľbe „(všetky kategórie)“ sa zobrazia všetky kódy.
+3. **Kontrola premenovania** – klikni na **Pripraviť náhľad**, skontroluj nové názvy (dvojklikom ich upravíš, klávesom Delete riadok zmažeš).
+4. Klikni na **Zapísať do modelu**.
 
 Zápis je jedna transakcia, vrátiš ho jedným **Ctrl+Z**.
 
 ## Čo sa zapíše do typu
 
 - Názov typu v tvare `{kód}_{popis}`.
-- Parametre `1_Kod_prvku`, `1_Kategoria`, Assembly Code (a `1_TALO_kod`, ak existuje) a IfcExportAs.
-- Type Mark (napr. `OH.305`) pri kódoch so skratkou na výkres.
-- Ak vyberieš len časť inštancií typu, vytvorí sa pre ne duplikát typu.
+- Parametre `1_Kod_prvku` a Assembly Code (a `1_TALO_kod`, ak v projekte existuje).
+
+## Premenúva sa vždy celý typ
+
+- Ak vyberieš v modeli len časť prvkov typu, riadok v náhľade je **oranžový** – premenuje sa celý typ, aj prvky, ktoré si nevybral.
+- Ak majú mať niektoré prvky iný kód, najprv im v Revite duplikuj typ a až potom ho pomenuj.
 
 ## Tabuľka pravidiel
 

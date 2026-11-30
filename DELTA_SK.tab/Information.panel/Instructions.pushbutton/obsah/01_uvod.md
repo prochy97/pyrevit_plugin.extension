@@ -4,7 +4,7 @@ Rozšírenie **DELTA_SK** pre pyRevit. Nástroje sú v Revite na karte **DELTA_S
 
 - **AutoJoin** (panel Architecture) – automatické Join Geometry prekrývajúcich sa a dotýkajúcich sa konštrukcií s prioritou rezania.
 - **Auto-shaft** (panel Architecture) – automatické otvory v stenách v miestach prestupov profesií.
-- **TALO kódy** (panel YIT) – pomenovanie typov a vyplnenie parametrov podľa EIR YIT.
+- **TALO kódy** (panel YIT) – pomenovanie typov podľa EIR YIT (kódy TALO 2000).
 
 ## Spoločné pre všetky nástroje
 
