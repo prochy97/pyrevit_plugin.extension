@@ -87,8 +87,8 @@ def allocate(row, used_codes, count, keep=None):
 
 
 def evaluate(info, rows):
-    """Stav typu. info: objekt s atribútmi name, kod, category_key, ifc,
-    assembly, kategoria, type_mark. Vráti (stav, [dôvody])."""
+    """Stav typu podľa TALO: názov, 1_Kod_prvku, rozsah, kategória a Assembly Code.
+    (1_Kategoria, IFC a Type Mark kontroluje tlačidlo LOIN.) Vráti (stav, [dôvody])."""
     prefix, _ = split_name(info.name)
     kod = info.kod or ""
     if not prefix and not kod:
@@ -107,15 +107,8 @@ def evaluate(info, rows):
         return ST_BAD, reasons
     if row.categories and info.category_key not in row.categories:
         reasons.append("kategória {} nie je pri {}".format(info.category_key, row.rozsah))
-    if row.ifc and info.ifc is not None and info.ifc != row.ifc:
-        reasons.append("IFC '{}' ≠ '{}'".format(info.ifc or "", row.ifc))
     if info.assembly is not None and info.assembly != row.talo:
         reasons.append("Assembly Code '{}' ≠ {}".format(info.assembly or "", row.talo))
-    if row.kategoria and info.kategoria is not None and info.kategoria != row.kategoria:
-        reasons.append("{} '{}' ≠ '{}'".format(config.P_KATEGORIA, info.kategoria or "", row.kategoria))
-    tag = drawing_tag(row, code)
-    if config.WRITE_TYPE_MARK and tag and info.type_mark is not None and info.type_mark != tag:
-        reasons.append("Type Mark '{}' ≠ {}".format(info.type_mark or "", tag))
     return (ST_BAD if reasons else ST_OK), reasons
 
 

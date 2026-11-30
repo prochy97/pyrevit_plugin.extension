@@ -280,19 +280,10 @@ def apply_plan(doc, items, bindings):
             log.append("X {}: {}".format(it.old_name, ex))
             continue
 
+        # TALO kódy zapisujú len kódové parametre; 1_Kategoria, IfcExportAs
+        # a Type Mark dopĺňa tlačidlo LOIN
         row = it.row
         _set_shared(doc, target, p_kod, it.code, bindings.get(config.P_KOD), log, config.P_KOD)
-        if row.kategoria:
-            _set_shared(doc, target, p_kategoria, row.kategoria,
-                        bindings.get(config.P_KATEGORIA), log, config.P_KATEGORIA)
         _set(p_assembly(target), row.talo, log, "Assembly Code")
         _set(p_talo_text(target), row.talo, log, config.P_TALO_TEXT)
-        if row.ifc:
-            p = p_ifc(target)
-            if p is None:
-                log.append("  ! IFC parameter nenájdený")
-            else:
-                _set(p, row.ifc, log, "IfcExportAs")
-        if config.WRITE_TYPE_MARK and it.tag:
-            _set(p_type_mark(target), it.tag, log, "Type Mark")
     return log

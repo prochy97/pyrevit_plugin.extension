@@ -104,6 +104,14 @@ def _s(val):
     return "{}".format(val).strip()
 
 
+def _bez_loin(text):
+    """Vynechá časti upozornenia, ktoré sa týkajú parametrov LOIN."""
+    casti = [c.strip() for c in (text or "").split(";")]
+    casti = [c for c in casti
+             if c and not c.lower().startswith(config.LOIN_WARNING_PREFIXES)]
+    return "; ".join(casti)
+
+
 class CodeRow(object):
     """Jeden riadok mapovacej tabuľky = jeden rozsah kódov."""
 
@@ -119,11 +127,12 @@ class CodeRow(object):
         self.categories = categories
         self.kategoria = kategoria
         self.aktivny = aktivny
-        self.upozornenie = upozornenie
+        self.upozornenie_cele = upozornenie       # celý text (aj LOIN časti)
+        self.upozornenie = _bez_loin(upozornenie)  # pre okno TALO kódov
         # vlastnosti pre WPF binding
         self.rozsah = "{}.{:03d}–{:03d}".format(talo, od, do)
         self.kat_text = "; ".join(categories)
-        self.has_warning = bool(upozornenie)
+        self.has_warning = bool(self.upozornenie)
 
     def contains(self, talo, num):
         return self.talo == talo and self.od <= num <= self.do

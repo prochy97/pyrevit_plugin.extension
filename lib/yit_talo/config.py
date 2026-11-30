@@ -30,7 +30,13 @@ COL_UPOZ = "Upozornenie"
 P_KOD = "1_Kod_prvku"
 P_KATEGORIA = "1_Kategoria"
 P_TALO_TEXT = "1_TALO_kod"   # zapíše sa iba ak parameter v projekte existuje
-REQUIRED_SHARED = [P_KOD, P_KATEGORIA]
+# TALO kódy zapisujú len názov typu, 1_Kod_prvku a Assembly Code (+ 1_TALO_kod).
+# 1_Kategoria, IfcExportAs a Type Mark rieši tlačidlo LOIN.
+REQUIRED_SHARED = [P_KOD]
+
+# Časti stĺpca Upozornenie, ktoré sa týkajú parametrov LOIN (1_Kategoria, IFC,
+# skratky pre Type Mark) – v okne TALO kódov sa nezobrazujú.
+LOIN_WARNING_PREFIXES = ("1_kategoria", "ifc", "skratka")
 
 # Názvy IFC parametra pre staršie verzie / shared parameter (fallback,
 # primárne sa použije BuiltInParameter.IFC_EXPORT_ELEMENT_TYPE_AS)
@@ -39,7 +45,7 @@ IFC_PARAM_NAMES = ["IfcExportAs", "Export Type to IFC As"]
 # Oddeľovač medzi kódom a popisom v názve typu: 13216.101_Obklad_keramicky
 NAME_SEP = "_"
 
-# Typ Mark sa prepisuje iba pri riadkoch so skratkou (OH.305, DI.101 ...)
-WRITE_TYPE_MARK = True
+# Type Mark (označenie na výkrese) zapisuje tlačidlo LOIN, nie TALO kódy
+WRITE_TYPE_MARK = False
 
 TRANSACTION_NAME = "YIT – TALO kódy"
