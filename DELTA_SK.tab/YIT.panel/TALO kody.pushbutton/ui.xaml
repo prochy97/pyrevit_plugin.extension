@@ -119,8 +119,6 @@
                             <DataGridTextColumn Header="Rozsah" Binding="{Binding rozsah}" Width="105"/>
                             <DataGridTextColumn Header="Skr." Binding="{Binding oz}" Width="40"/>
                             <DataGridTextColumn Header="Popis" Binding="{Binding popis}" Width="2*"/>
-                            <DataGridTextColumn Header="IFC" Binding="{Binding ifc}" Width="90"/>
-                            <DataGridTextColumn Header="1__Kategoria" Binding="{Binding kategoria}" Width="110"/>
                             <DataGridTextColumn Header="Revit kat." Binding="{Binding kat_text}" Width="*"/>
                             <DataGridTextColumn Header="Upozornenie" Binding="{Binding upozornenie}" Width="2*"/>
                         </DataGrid.Columns>
@@ -154,10 +152,7 @@
                         <DataGridTextColumn Header="Starý názov" Binding="{Binding old_name}" Width="2*" IsReadOnly="True"/>
                         <DataGridTextColumn Header="Nový názov" Binding="{Binding new_name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
                         <DataGridTextColumn Header="1__Kod__prvku" Binding="{Binding code}" Width="85" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="Assembly" Binding="{Binding talo}" Width="65" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="Type Mark" Binding="{Binding tag}" Width="75" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="IFC" Binding="{Binding ifc}" Width="90" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="1__Kategoria" Binding="{Binding kategoria}" Width="110" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="Assembly Code" Binding="{Binding talo}" Width="95" IsReadOnly="True"/>
                         <DataGridTextColumn Header="Poznámka" Binding="{Binding note}" Width="*" IsReadOnly="True"/>
                     </DataGrid.Columns>
                 </DataGrid>
