@@ -11,7 +11,7 @@ Custom **pyRevit** extension with automation tools for Autodesk Revit. Tools app
 | Architecture | **AutoJoin** | Automatic Join Geometry of overlapping and touching structures in the active view or selection, with cut priority by category |
 | Architecture | **Auto-shaft** | Automatic rectangular openings in selected wall types at clashes with linked MEP models, merging of nearby openings, check and update of existing ones |
 | YIT | **TALO kódy** | Naming of element types and parameters per YIT EIR (TALO 2000 codes) |
-| Informácie | **Návod** | User guide for all tools, one tab per tool (in Slovak) |
+| Information | **Návod** | User guide for all tools, one tab per tool (in Slovak) |
 
 ---
 
@@ -143,7 +143,7 @@ Automatic code suggestions, renaming families, cross-model numbering check for b
 
 ## Návod (user guide)
 
-The **Návod** button opens a window with a tab for each tool. The text of each tab is a Markdown file in `DELTA_SK.tab/Informácie.panel/Návod.pushbutton/obsah/` (one file = one tab, ordered by file name). To update the guide, edit these files; for a new tool, add a new file. Supported formatting: `#` tab title, `##` / `###` headings, `-` bullets, `1.` numbered steps, `**bold**` and `` `code` ``.
+The **Návod** button opens a window with a tab for each tool. The text of each tab is a Markdown file in `DELTA_SK.tab/Information.panel/Instructions.pushbutton/obsah/` (one file = one tab, ordered by file name). To update the guide, edit these files; for a new tool, add a new file. Supported formatting: `#` tab title, `##` / `###` headings, `-` bullets, `1.` numbered steps, `**bold**` and `` `code` ``.
 
 ---
 
@@ -172,7 +172,7 @@ Vlastné rozšírenie pre **pyRevit** s automatizačnými nástrojmi pre Autodes
 | Architecture | **AutoJoin** | Automatické Join Geometry prekrývajúcich sa a dotýkajúcich sa konštrukcií v aktívnom pohľade alebo vo výbere, s prioritou rezania podľa kategórií |
 | Architecture | **Auto-shaft** | Automatické obdĺžnikové otvory vo vybraných typoch stien v miestach kolízií s linkami profesií, spájanie blízkych otvorov, kontrola a aktualizácia existujúcich |
 | YIT | **TALO kódy** | Pomenovanie typov a vyplnenie parametrov podľa EIR YIT (kódy TALO 2000) |
-| Informácie | **Návod** | Návod na používanie všetkých nástrojov, každý nástroj vo vlastnej záložke |
+| Information | **Návod** | Návod na používanie všetkých nástrojov, každý nástroj vo vlastnej záložke |
 
 ---
 
@@ -304,7 +304,7 @@ Automatické návrhy kódov, premenovanie rodín, medzimodelová kontrola čísl
 
 ## Návod
 
-Tlačidlo **Návod** otvorí okno so záložkou pre každý nástroj. Text záložiek je v Markdown súboroch v priečinku `DELTA_SK.tab/Informácie.panel/Návod.pushbutton/obsah/` (jeden súbor = jedna záložka, poradie podľa názvu súboru). Návod sa upravuje v týchto súboroch; pre nový nástroj stačí pridať nový súbor. Podporované formátovanie: `#` názov záložky, `##` / `###` nadpisy, `-` odrážky, `1.` číslované kroky, `**tučné**` a `` `kód` ``.
+Tlačidlo **Návod** otvorí okno so záložkou pre každý nástroj. Text záložiek je v Markdown súboroch v priečinku `DELTA_SK.tab/Information.panel/Instructions.pushbutton/obsah/` (jeden súbor = jedna záložka, poradie podľa názvu súboru). Návod sa upravuje v týchto súboroch; pre nový nástroj stačí pridať nový súbor. Podporované formátovanie: `#` názov záložky, `##` / `###` nadpisy, `-` odrážky, `1.` číslované kroky, `**tučné**` a `` `kód` ``.
 
 ---
 
