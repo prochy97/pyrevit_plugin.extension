@@ -5,6 +5,11 @@ import io
 import os
 
 from pyrevit import revit, DB, forms, script
+import clr
+clr.AddReference("System.Windows.Forms")
+import System.Windows.Forms as WinForms
+from System.Windows import (SystemParameters, WindowStartupLocation,
+                            PresentationSource, Point)
 from Autodesk.Revit.UI.Selection import ObjectType
 from Autodesk.Revit.Exceptions import OperationCanceledException
 
@@ -91,6 +96,9 @@ class State(object):
 class TaloWindow(forms.WPFWindow):
     def __init__(self, state):
         forms.WPFWindow.__init__(self, XAML)
+        # veľkosť a poloha podľa monitora, na ktorom je Revit
+        self.WindowStartupLocation = WindowStartupLocation.Manual
+        self.SourceInitialized += self._prisposob_obrazovke
         self.state = state
         self.result = None
         self._ready = False
@@ -109,6 +117,26 @@ class TaloWindow(forms.WPFWindow):
         self.dg_preview.ItemsSource = list(state.preview)
         self._ready = True
         self.refresh()
+
+    def _prisposob_obrazovke(self, sender=None, args=None):
+        """Okno sa otvorí na monitore s Revitom a zmenší sa, ak je väčšie
+        ako jeho voľná plocha (bez panela úloh, so zohľadnením zväčšenia)."""
+        try:
+            revit_hwnd = __revit__.MainWindowHandle
+            plocha = WinForms.Screen.FromHandle(revit_hwnd).WorkingArea   # v pixeloch
+            prevod = PresentationSource.FromVisual(self).CompositionTarget.TransformFromDevice
+            lh = prevod.Transform(Point(plocha.Left, plocha.Top))
+            pd = prevod.Transform(Point(plocha.Right, plocha.Bottom))
+            left, top = lh.X, lh.Y
+            sirka, vyska = pd.X - lh.X, pd.Y - lh.Y
+        except Exception:
+            # záloha: hlavný monitor
+            wa = SystemParameters.WorkArea
+            left, top, sirka, vyska = wa.Left, wa.Top, wa.Width, wa.Height
+        self.Width = min(self.Width, sirka * 0.95)
+        self.Height = min(self.Height, vyska * 0.95)
+        self.Left = left + (sirka - self.Width) / 2.0
+        self.Top = top + (vyska - self.Height) / 2.0
 
     # ---------------------------------------------------------- filtre
     def _category(self):
