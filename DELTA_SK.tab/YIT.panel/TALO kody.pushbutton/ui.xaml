@@ -21,126 +21,155 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="PreviewRow" TargetType="DataGridRow">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding partial}" Value="True">
+                    <Setter Property="Background" Value="#FBE3C8"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="GroupBox">
+            <Setter Property="Padding" Value="8,6,8,8"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="#595959"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,6,0,0"/>
+        </Style>
     </Window.Resources>
 
     <Grid Margin="10">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="3*"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="2*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- horná lišta -->
-        <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="True">
-            <TextBlock Text="Kategória:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <ComboBox x:Name="cb_category" Width="200" SelectionChanged="on_category_changed"/>
-            <CheckBox x:Name="chk_all_codes" Content="Zobraziť všetky kódy" Margin="14,0,0,0"
-                      VerticalAlignment="Center" Click="on_filter_changed"/>
-            <TextBlock Text="Hľadať kód:" VerticalAlignment="Center" Margin="14,0,6,0"/>
-            <TextBox x:Name="tb_search" Width="180" TextChanged="on_filter_changed"/>
-            <Button x:Name="btn_pick" Content="Vybrať prvky v modeli…" Margin="14,0,0,0"
-                    Padding="10,2" Click="on_pick"/>
-            <Button x:Name="btn_clear_pick" Content="Zrušiť výber" Margin="6,0,0,0"
-                    Padding="10,2" Click="on_clear_pick"/>
-            <TextBlock x:Name="tb_info" VerticalAlignment="Center" HorizontalAlignment="Right"
-                       Margin="14,0,0,0" Foreground="#555"/>
-        </DockPanel>
-
-        <!-- kódy | typy -->
-        <Grid Grid.Row="1">
+        <!-- 1. VÝBER KONŠTRUKCIE | 2. TALO KÓD -->
+        <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="6"/>
+                <ColumnDefinition Width="8"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <DockPanel Grid.Column="0">
-                <TextBlock DockPanel.Dock="Top" Text="Kódy z EIR" FontWeight="Bold" Margin="0,0,0,4"/>
-                <DataGrid x:Name="dg_codes" AutoGenerateColumns="False" IsReadOnly="True"
-                          SelectionMode="Single" HeadersVisibility="Column"
-                          RowStyle="{StaticResource CodeRow}" GridLinesVisibility="Horizontal"
-                          HorizontalGridLinesBrush="#DDD">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Rozsah" Binding="{Binding rozsah}" Width="105"/>
-                        <DataGridTextColumn Header="Skr." Binding="{Binding oz}" Width="40"/>
-                        <DataGridTextColumn Header="Popis" Binding="{Binding popis}" Width="2*"/>
-                        <DataGridTextColumn Header="IFC" Binding="{Binding ifc}" Width="90"/>
-                        <DataGridTextColumn Header="1_Kategoria" Binding="{Binding kategoria}" Width="110"/>
-                        <DataGridTextColumn Header="Revit kat." Binding="{Binding kat_text}" Width="*"/>
-                        <DataGridTextColumn Header="Upozornenie" Binding="{Binding upozornenie}" Width="2*"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </DockPanel>
-
-            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch"/>
-
-            <DockPanel Grid.Column="2">
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                    <TextBlock Text="Typy v projekte" FontWeight="Bold" VerticalAlignment="Center"/>
-                    <ComboBox x:Name="cb_status" Width="110" Margin="12,0,0,0"
-                              SelectionChanged="on_filter_changed"/>
-                    <CheckBox x:Name="chk_only_picked" Content="Len z výberu" Margin="12,0,0,0"
-                              VerticalAlignment="Center" Click="on_filter_changed"/>
-                    <TextBlock Text="Hľadať:" VerticalAlignment="Center" Margin="12,0,6,0"/>
-                    <TextBox x:Name="tb_search_types" TextChanged="on_filter_changed"/>
+            <GroupBox Grid.Column="0">
+                <GroupBox.Header>
+                    <TextBlock Text="1. Výber konštrukcie" FontWeight="Bold" FontSize="13"/>
+                </GroupBox.Header>
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="Kategória:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="cb_category" Width="190" SelectionChanged="on_category_changed"/>
+                        <TextBlock Text="Stav:" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                        <ComboBox x:Name="cb_status" Width="100" SelectionChanged="on_filter_changed"/>
+                        <TextBlock Text="Hľadať:" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                        <TextBox x:Name="tb_search_types" Width="180" VerticalContentAlignment="Center"
+                                 TextChanged="on_filter_changed"/>
+                    </WrapPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Button x:Name="btn_pick" Content="Vybrať prvky v modeli…" Padding="10,2" Click="on_pick"/>
+                        <Button x:Name="btn_clear_pick" Content="Zrušiť výber" Margin="6,0,0,0"
+                                Padding="10,2" Click="on_clear_pick"/>
+                        <CheckBox x:Name="chk_only_picked" Content="Len z výberu" Margin="14,0,0,0"
+                                  VerticalAlignment="Center" Click="on_filter_changed"/>
+                    </WrapPanel>
+                    <DockPanel DockPanel.Dock="Bottom">
+                        <TextBlock x:Name="tb_info" DockPanel.Dock="Right" Margin="12,6,0,0" Foreground="#333"/>
+                        <TextBlock Style="{StaticResource Hint}"
+                                   Text="Vyber jeden alebo viac typov (Ctrl / Shift). Zelená = OK, červená = nesúlad."/>
+                    </DockPanel>
+                    <DataGrid x:Name="dg_types" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionMode="Extended" HeadersVisibility="Column"
+                              RowStyle="{StaticResource TypeRow}" GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="#DDD" SelectionChanged="on_selection_changed">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Stav" Binding="{Binding status}" Width="70"/>
+                            <DataGridTextColumn Header="Kód" Binding="{Binding kod_text}" Width="80"/>
+                            <DataGridTextColumn Header="Názov typu" Binding="{Binding name}" Width="2*"/>
+                            <DataGridTextColumn Header="Rodina" Binding="{Binding family}" Width="*"/>
+                            <DataGridTextColumn Header="Kategória" Binding="{Binding category_key}" Width="100"/>
+                            <DataGridTextColumn Header="Inšt." Binding="{Binding count}" Width="45"/>
+                            <DataGridTextColumn Header="Vybr." Binding="{Binding picked}" Width="45"/>
+                            <DataGridTextColumn Header="Dôvod nesúladu" Binding="{Binding reasons_text}" Width="2*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
                 </DockPanel>
-                <DataGrid x:Name="dg_types" AutoGenerateColumns="False" IsReadOnly="True"
-                          SelectionMode="Extended" HeadersVisibility="Column"
-                          RowStyle="{StaticResource TypeRow}" GridLinesVisibility="Horizontal"
-                          HorizontalGridLinesBrush="#DDD">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Stav" Binding="{Binding status}" Width="70"/>
-                        <DataGridTextColumn Header="Kód" Binding="{Binding kod_text}" Width="80"/>
-                        <DataGridTextColumn Header="Názov typu" Binding="{Binding name}" Width="2*"/>
-                        <DataGridTextColumn Header="Rodina" Binding="{Binding family}" Width="*"/>
-                        <DataGridTextColumn Header="Kategória" Binding="{Binding category_key}" Width="100"/>
-                        <DataGridTextColumn Header="Inšt." Binding="{Binding count}" Width="45"/>
-                        <DataGridTextColumn Header="Vybr." Binding="{Binding picked}" Width="45"/>
-                        <DataGridTextColumn Header="Dôvod nesúladu" Binding="{Binding reasons_text}" Width="2*"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </DockPanel>
+            </GroupBox>
+
+            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+            <GroupBox Grid.Column="2">
+                <GroupBox.Header>
+                    <TextBlock Text="2. TALO kód" FontWeight="Bold" FontSize="13"/>
+                </GroupBox.Header>
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="Hľadať kód:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="tb_search" VerticalContentAlignment="Center" TextChanged="on_filter_changed"/>
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}"
+                               Text="Kódy sú filtrované podľa kategórie z kroku 1. Žltý riadok = kód s upozornením."/>
+                    <DataGrid x:Name="dg_codes" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionMode="Single" HeadersVisibility="Column"
+                              RowStyle="{StaticResource CodeRow}" GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="#DDD" SelectionChanged="on_selection_changed">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Rozsah" Binding="{Binding rozsah}" Width="105"/>
+                            <DataGridTextColumn Header="Skr." Binding="{Binding oz}" Width="40"/>
+                            <DataGridTextColumn Header="Popis" Binding="{Binding popis}" Width="2*"/>
+                            <DataGridTextColumn Header="IFC" Binding="{Binding ifc}" Width="90"/>
+                            <DataGridTextColumn Header="1__Kategoria" Binding="{Binding kategoria}" Width="110"/>
+                            <DataGridTextColumn Header="Revit kat." Binding="{Binding kat_text}" Width="*"/>
+                            <DataGridTextColumn Header="Upozornenie" Binding="{Binding upozornenie}" Width="2*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </GroupBox>
         </Grid>
 
-        <!-- akcia -->
-        <DockPanel Grid.Row="2" Margin="0,8">
-            <Button x:Name="btn_preview" Content="Pripraviť náhľad ▼" Padding="14,4" Click="on_preview"
-                    FontWeight="Bold"/>
-            <CheckBox x:Name="chk_duplicate" Content="Ak je vybraná len časť inštancií typu, duplikovať typ"
-                      IsChecked="True" Margin="14,0,0,0" VerticalAlignment="Center"/>
-            <TextBlock x:Name="tb_hint" Margin="14,0,0,0" VerticalAlignment="Center" Foreground="#555"
-                       Text="Vľavo vyber kód, vpravo jeden alebo viac typov."/>
-        </DockPanel>
-
-        <!-- náhľad -->
-        <DockPanel Grid.Row="3">
-            <TextBlock DockPanel.Dock="Top" Text="Náhľad zmien (stĺpec Nový názov sa dá upraviť)"
-                       FontWeight="Bold" Margin="0,0,0,4"/>
-            <DataGrid x:Name="dg_preview" AutoGenerateColumns="False" CanUserAddRows="False"
-                      CanUserDeleteRows="True" HeadersVisibility="Column"
-                      GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#DDD">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="Akcia" Binding="{Binding action}" Width="110" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="Starý názov" Binding="{Binding old_name}" Width="2*" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="Nový názov" Binding="{Binding new_name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
-                    <DataGridTextColumn Header="1_Kod_prvku" Binding="{Binding code}" Width="85" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="Assembly" Binding="{Binding talo}" Width="65" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="Type Mark" Binding="{Binding tag}" Width="75" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="IFC" Binding="{Binding ifc}" Width="90" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="1_Kategoria" Binding="{Binding kategoria}" Width="110" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="Poznámka" Binding="{Binding note}" Width="*" IsReadOnly="True"/>
-                </DataGrid.Columns>
-            </DataGrid>
-        </DockPanel>
+        <!-- 3. KONTROLA PREMENOVANIA -->
+        <GroupBox Grid.Row="1" Margin="0,8,0,0">
+            <GroupBox.Header>
+                <TextBlock Text="3. Kontrola premenovania" FontWeight="Bold" FontSize="13"/>
+            </GroupBox.Header>
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                    <Button x:Name="btn_preview" Content="Pripraviť náhľad ▼" Padding="14,3" Click="on_preview"
+                            FontWeight="Bold"/>
+                    <Border Margin="14,0,0,0" Padding="10,3" Background="#E6F0FA" BorderBrush="#B7CDE3"
+                            BorderThickness="1" CornerRadius="2" VerticalAlignment="Center">
+                        <TextBlock x:Name="tb_selection" Foreground="#143C63"/>
+                    </Border>
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}"
+                           Text="Nový názov upravíš dvojklikom, riadok zmažeš klávesom Delete. Oranžový riadok = premenuje sa celý typ, aj prvky, ktoré si nevybral."/>
+                <DataGrid x:Name="dg_preview" AutoGenerateColumns="False" CanUserAddRows="False"
+                          CanUserDeleteRows="True" HeadersVisibility="Column"
+                          RowStyle="{StaticResource PreviewRow}" GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="#DDD" KeyUp="on_preview_key">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Akcia" Binding="{Binding action}" Width="100" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="Starý názov" Binding="{Binding old_name}" Width="2*" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="Nový názov" Binding="{Binding new_name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
+                        <DataGridTextColumn Header="1__Kod__prvku" Binding="{Binding code}" Width="85" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="Assembly" Binding="{Binding talo}" Width="65" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="Type Mark" Binding="{Binding tag}" Width="75" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="IFC" Binding="{Binding ifc}" Width="90" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="1__Kategoria" Binding="{Binding kategoria}" Width="110" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="Poznámka" Binding="{Binding note}" Width="*" IsReadOnly="True"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </GroupBox>
 
         <!-- spodná lišta -->
-        <DockPanel Grid.Row="4" Margin="0,8,0,0" LastChildFill="False">
+        <DockPanel Grid.Row="2" Margin="0,8,0,0" LastChildFill="False">
             <Button Content="Export kódov do CSV…" Padding="10,4" Click="on_export"/>
             <Button Content="Zavrieť" DockPanel.Dock="Right" Padding="14,4" Margin="6,0,0,0" Click="on_close"/>
-            <Button x:Name="btn_apply" Content="Zapísať do modelu" DockPanel.Dock="Right" Padding="14,4"
-                    FontWeight="Bold" Click="on_apply"/>
+            <Button x:Name="btn_apply" Content="Zapísať do modelu" DockPanel.Dock="Right" Padding="14,3"
+                    FontWeight="Bold" BorderBrush="#0067C0" BorderThickness="2" Click="on_apply"/>
             <Button Content="Vyčistiť náhľad" DockPanel.Dock="Right" Padding="10,4" Margin="0,0,6,0"
                     Click="on_clear_preview"/>
         </DockPanel>

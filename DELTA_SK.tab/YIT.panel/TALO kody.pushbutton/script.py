@@ -25,7 +25,7 @@ STATUS_ALL = "Všetky"
 
 
 class PreviewItem(object):
-    def __init__(self, info, row, code, dup_ids, conflict):
+    def __init__(self, info, row, code, conflict):
         self.type_id = info.id
         self.info = info
         self.row = row
@@ -34,13 +34,15 @@ class PreviewItem(object):
         self.ifc = row.ifc
         self.kategoria = row.kategoria
         self.tag = naming.drawing_tag(row, code) if config.WRITE_TYPE_MARK else ""
-        self.dup_ids = dup_ids
+        self.dup_ids = []           # typy sa neduplikujú, vždy sa premenuje celý typ
         self.old_name = info.name
         self.new_name = naming.compose_name(code, naming.split_name(info.name)[1])
-        self.action = "Duplikovať typ" if dup_ids else "Premenovať"
+        self.action = "Premenovať"
+        # z modelu je vybraná len časť prvkov typu -> premenujú sa aj ostatné
+        self.partial = bool(info.picked_ids) and len(info.picked_ids) < info.count
         notes = []
-        if dup_ids:
-            notes.append("nový typ pre {} z {} inštancií".format(len(dup_ids), info.count))
+        if self.partial:
+            notes.append("Premenuje sa celý typ")
         if info.category_key not in row.categories:
             notes.append("kategória {} nie je pri tomto kóde v tabuľke".format(info.category_key))
         if conflict:
@@ -60,6 +62,14 @@ def load_mapping_path():
         cfg.mapping_path = path
         script.save_config()
     return path
+
+
+def pocet_typov(n):
+    if n == 1:
+        return "1 typ"
+    if 2 <= n <= 4:
+        return "{} typy".format(n)
+    return "{} typov".format(n)
 
 
 class State(object):
@@ -167,20 +177,14 @@ class TaloWindow(forms.WPFWindow):
         types.sort(key=lambda i: (i.category_key, i.family or "", i.name))
         self.dg_types.ItemsSource = types
 
-        # kódy – podľa kategórie, alebo podľa kategórií vo výbere
-        if cat:
-            cats = set([cat])
-        elif only_picked:
-            cats = set(i.category_key for i in types)
-        else:
-            cats = None
+        # kódy – podľa zvolenej kategórie, pri „všetky kategórie“ všetky kódy
+        cats = set([cat]) if cat else None
         q = (self.tb_search.Text or "").lower()
         codes = []
         for r in st.rows:
             if not r.aktivny:
                 continue
-            if not self.chk_all_codes.IsChecked and cats is not None \
-                    and not cats.intersection(r.categories):
+            if cats is not None and not cats.intersection(r.categories):
                 continue
             if q and q not in r.rozsah.lower() and q not in r.popis.lower() \
                     and q not in r.skupina.lower():
@@ -193,6 +197,29 @@ class TaloWindow(forms.WPFWindow):
         n_none = sum(1 for i in st.infos if i.status == naming.ST_NONE)
         self.tb_info.Text = "Typov: {}  |  OK: {}  |  Nesúlad: {}  |  Bez kódu: {}".format(
             len(st.infos), n_ok, n_bad, n_none)
+        self._update_state()
+
+    # ---------------------------------------------------------- stav okna
+    def _update_state(self):
+        """Riadok s aktuálnou voľbou a povolenie tlačidiel."""
+        if not self._ready:
+            return
+        row = self.dg_codes.SelectedItem
+        n = self.dg_types.SelectedItems.Count
+        kod = "{} {}".format(row.rozsah, row.popis) if row is not None else "– (vyber v kroku 2)"
+        typy = pocet_typov(n) if n else "– (vyber v kroku 1)"
+        self.tb_selection.Text = "Kód: {}   |   Konštrukcie: {}".format(kod, typy)
+        self.btn_preview.IsEnabled = row is not None and n > 0
+        items = self.dg_preview.ItemsSource
+        self.btn_apply.IsEnabled = bool(items) and len(list(items)) > 0
+
+    def on_selection_changed(self, sender, args):
+        self._update_state()
+
+    def on_preview_key(self, sender, args):
+        # po zmazaní riadku (Delete) zosúladiť náhľad, aby sa riadok nevrátil
+        self.state.preview = list(self.dg_preview.ItemsSource or [])
+        self._update_state()
 
     def on_category_changed(self, sender, args):
         self.state.category = self._category()
@@ -220,6 +247,8 @@ class TaloWindow(forms.WPFWindow):
             forms.alert("Vyber jeden kód vľavo a aspoň jeden typ vpravo.")
             return
         st = self.state
+        # riadky zmazané klávesom Delete sa nesmú vrátiť
+        st.preview = list(self.dg_preview.ItemsSource or [])
         in_preview = set(revit_io.eid_int(p.type_id) for p in st.preview)
         infos = [i for i in infos if revit_io.eid_int(i.id) not in in_preview]
         if not infos:
@@ -227,14 +256,7 @@ class TaloWindow(forms.WPFWindow):
             return
 
         used = revit_io.used_codes(doc) | set(p.code for p in st.preview)
-        dup_flags = []
-        keep = []
-        for i in infos:
-            partial = bool(i.picked_ids) and len(i.picked_ids) < i.count
-            dup = partial and bool(self.chk_duplicate.IsChecked)
-            dup_flags.append(dup)
-            # pri duplikovaní ostáva starý kód pôvodnému typu
-            keep.append(None if dup else (i.kod or naming.split_name(i.name)[0]))
+        keep = [i.kod or naming.split_name(i.name)[0] for i in infos]
         # vlastné kódy vybraných typov sa uvoľnia (typ si ich môže ponechať)
         try:
             codes = naming.allocate(row, used - set(k for k in keep if k), len(infos), keep)
@@ -242,14 +264,14 @@ class TaloWindow(forms.WPFWindow):
             forms.alert("{}".format(ex))
             return
 
-        for i, code, dup in zip(infos, codes, dup_flags):
-            dup_ids = sorted(i.picked_ids) if dup else []
-            st.preview.append(PreviewItem(i, row, code, dup_ids, None))
+        for i, code in zip(infos, codes):
+            st.preview.append(PreviewItem(i, row, code, None))
         clashes = self._name_clashes(st.preview)
         for p in st.preview:
             if p in clashes and "NÁZOV UŽ EXISTUJE" not in p.note:
                 p.note = (p.note + "; " if p.note else "") + "NÁZOV UŽ EXISTUJE"
         self.dg_preview.ItemsSource = list(st.preview)
+        self._update_state()
 
     def _name_clashes(self, items):
         """Položky, ktorých nový názov už v rodine existuje (v modeli alebo v náhľade)."""
@@ -270,6 +292,7 @@ class TaloWindow(forms.WPFWindow):
     def on_clear_preview(self, sender, args):
         self.state.preview = []
         self.dg_preview.ItemsSource = []
+        self._update_state()
 
     # ---------------------------------------------------------- zápis
     def on_apply(self, sender, args):
@@ -283,7 +306,12 @@ class TaloWindow(forms.WPFWindow):
             forms.alert("Niektoré nové názvy už v rodine existujú – uprav ich v náhľade:\n"
                         + "\n".join(p.new_name for p in bad[:15]))
             return
-        if not forms.alert("Zapísať {} zmien do modelu?".format(len(items)), yes=True, no=True):
+        sprava = "Zapísať {} zmien do modelu?".format(len(items))
+        n_cele = sum(1 for p in items if getattr(p, "partial", False))
+        if n_cele:
+            sprava += ("\n\nPozor: {} sa premenuje celých, hoci si v modeli vybral "
+                       "len časť ich prvkov (oranžové riadky).".format(pocet_typov(n_cele)))
+        if not forms.alert(sprava, yes=True, no=True):
             return
         with revit.Transaction(config.TRANSACTION_NAME):
             log = revit_io.apply_plan(doc, items, self.state.bindings)
