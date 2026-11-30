@@ -10,7 +10,7 @@ Custom **pyRevit** extension with automation tools for Autodesk Revit. Tools app
 |---|---|---|
 | Architecture | **AutoJoin** | Automatic Join Geometry of overlapping and touching structures in the active view or selection, with cut priority by category |
 | Architecture | **Auto-shaft** | Automatic rectangular openings in selected wall types at clashes with linked MEP models, merging of nearby openings, check and update of existing ones |
-| YIT | **TALO kódy** | Naming of element types and parameters per YIT EIR (TALO 2000 codes) |
+| YIT | **TALO kódy** | Naming of element types per YIT EIR (TALO 2000 codes) |
 | Information | **Návod** | User guide for all tools, one tab per tool (in Slovak) |
 
 ---
@@ -120,19 +120,18 @@ The whole operation is undone with a single **Ctrl+Z**.
 
 ## TALO kódy (YIT)
 
-Renames element types and fills parameters according to the YIT EIR (chapter 6.4, Appendix A – TALO 2000).
+Renames element types according to the YIT EIR (chapter 6.4, Appendix A – TALO 2000). LOIN parameters (1_Kategoria, IFC, Type Mark and others) are handled by the separate **LOIN** tool.
 Status: **v1, in testing** (block A of Viedenská cesta).
 
 ### How to use
-1. *(Optional)* Select elements in the model, or use **Pick elements in model…** in the window.
-2. Choose a category – the left list shows EIR codes for it, the right list shows project types.
-3. Select one code on the left and one or more types on the right → **Prepare preview**.
-4. Check / edit the new names → **Write to model** (one transaction, undone with a single **Ctrl+Z**).
+1. **Výber konštrukcie** (Select structures) – choose a category and select one or more types (Ctrl / Shift). Elements can also be picked in the model with **Vybrať prvky v modeli…**.
+2. **TALO kód** – select a code. "(všetky kategórie)" shows all codes.
+3. **Kontrola premenovania** (Review) – click **Pripraviť náhľad** and check the new names (double-click to edit, Delete removes a row).
+4. **Zapísať do modelu** – one transaction, undone with a single **Ctrl+Z**.
 
 ### What it writes (per type)
-Type name `{code}_{description}`, `1_Kod_prvku`, `1_Kategoria`, Assembly Code (+ `1_TALO_kod` if present),
-IfcExportAs, and Type Mark (e.g. `OH.305`) for codes with a drawing abbreviation.
-If only some instances of a type are selected, a duplicate type is created for them.
+Type name `{code}_{description}`, `1_Kod_prvku` and Assembly Code (+ `1_TALO_kod` if present in the project).
+The whole type is always renamed. If only some instances of a type are picked in the model, the preview row is orange ("Premenuje sa celý typ") and the confirmation repeats it. Elements that need a different code must get a duplicated type in Revit first.
 
 ### Rules table
 The rules are read from `data/YIT_EIR_TALO_mapovanie_AA.xlsx` (sheet *Mapovanie*). Edit the table, not the code.
@@ -171,7 +170,7 @@ Vlastné rozšírenie pre **pyRevit** s automatizačnými nástrojmi pre Autodes
 |---|---|---|
 | Architecture | **AutoJoin** | Automatické Join Geometry prekrývajúcich sa a dotýkajúcich sa konštrukcií v aktívnom pohľade alebo vo výbere, s prioritou rezania podľa kategórií |
 | Architecture | **Auto-shaft** | Automatické obdĺžnikové otvory vo vybraných typoch stien v miestach kolízií s linkami profesií, spájanie blízkych otvorov, kontrola a aktualizácia existujúcich |
-| YIT | **TALO kódy** | Pomenovanie typov a vyplnenie parametrov podľa EIR YIT (kódy TALO 2000) |
+| YIT | **TALO kódy** | Pomenovanie typov podľa EIR YIT (kódy TALO 2000) |
 | Information | **Návod** | Návod na používanie všetkých nástrojov, každý nástroj vo vlastnej záložke |
 
 ---
@@ -281,19 +280,18 @@ Celú operáciu vrátiš jedným **Ctrl+Z**.
 
 ## TALO kódy (YIT)
 
-Premenuje typy a vyplní parametre podľa EIR YIT (kap. 6.4, Príloha A – TALO 2000).
+Premenuje typy prvkov podľa EIR YIT (kap. 6.4, Príloha A – TALO 2000). Parametre LOIN (1_Kategoria, IFC, Type Mark a ďalšie) rieši samostatné tlačidlo **LOIN**.
 Stav: **v1, testovanie** (blok A Viedenskej cesty).
 
 ### Postup
-1. *(Nepovinné)* Označ prvky v modeli, alebo v okne použi **Vybrať prvky v modeli…**.
-2. Zvoľ kategóriu – vľavo sa zobrazia kódy z EIR, vpravo typy v projekte.
-3. Vľavo vyber jeden kód, vpravo jeden alebo viac typov → **Pripraviť náhľad**.
-4. Skontroluj / uprav nové názvy → **Zapísať do modelu** (jedna transakcia, vrátiš ju jedným **Ctrl+Z**).
+1. **Výber konštrukcie** – zvoľ kategóriu a vyber jeden alebo viac typov (Ctrl / Shift). Prvky sa dajú vybrať aj v modeli tlačidlom **Vybrať prvky v modeli…**.
+2. **TALO kód** – vyber kód. Voľba „(všetky kategórie)“ zobrazí všetky kódy.
+3. **Kontrola premenovania** – klikni na **Pripraviť náhľad** a skontroluj nové názvy (dvojklik = úprava, Delete = zmazanie riadku).
+4. **Zapísať do modelu** – jedna transakcia, vrátiš ju jedným **Ctrl+Z**.
 
 ### Čo zapisuje (na typ)
-Názov typu `{kód}_{popis}`, `1_Kod_prvku`, `1_Kategoria`, Assembly Code (+ `1_TALO_kod`, ak existuje),
-IfcExportAs a Type Mark (napr. `OH.305`) pri kódoch so skratkou na výkres.
-Ak je vybraná len časť inštancií typu, vytvorí sa pre ne duplikát typu.
+Názov typu `{kód}_{popis}`, `1_Kod_prvku` a Assembly Code (+ `1_TALO_kod`, ak v projekte existuje).
+Premenúva sa vždy celý typ. Ak je v modeli vybraná len časť inštancií typu, riadok v náhľade je oranžový („Premenuje sa celý typ“) a zopakuje sa to aj v potvrdení. Prvkom, ktoré majú mať iný kód, treba najprv v Revite duplikovať typ.
 
 ### Tabuľka pravidiel
 Pravidlá sa čítajú z `data/YIT_EIR_TALO_mapovanie_AA.xlsx` (hárok *Mapovanie*). Upravuje sa tabuľka, nie kód.
