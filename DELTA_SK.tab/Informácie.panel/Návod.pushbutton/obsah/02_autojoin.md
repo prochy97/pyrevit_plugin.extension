@@ -1,28 +1,32 @@
 # AutoJoin
 
-Spája geometriu (Join Geometry) prvkov **len v aktívnom pohľade**, nikdy nie v celom modeli naraz.
+Automaticky spojí (Join Geometry) konštrukcie, ktoré sa **prekrývajú alebo dotýkajú plochou** (napr. stena položená na doske), a nastaví, čo čím reže. Nemusíš spájať prvok po prvku.
 
 ## Postup
 
-1. (Nepovinné) Označ v Revite prvky, ktoré sa **nemajú** joinovať.
-2. Spusti **AutoJoin** a vyber kategórie.
-3. Skontroluj súhrn (nové joiny, opravy, vynechané prvky) a potvrď.
-4. Pozri report v okne pyRevit.
+1. Nič neoznač = spracuje sa **celý aktívny pohľad**. Ak označíš prvky, spracujú sa **len tie**.
+2. Spusti **AutoJoin**. V okne:
+   - **Konštrukcie** – odškrtni typy, ktoré sa nemajú spájať (napr. skladby podláh). Kategóriu rozbalíš šípkou. Plugin si odškrtnuté typy zapamätá.
+   - **Priorita rezania** – kategória vyššie reže kategóriu nižšie. Poradie zmeníš tlačidlami ▲▼, **Predvolené** vráti pôvodné.
+3. Klikni na **Štart**.
+4. V súhrne vyber **Vykonať**, **Len report** (model sa nezmení) alebo **Zrušiť**.
+5. Pozri report v okne pyRevit.
 
 Celú operáciu vrátiš jedným **Ctrl+Z**.
 
-## Priorita joinu
+## Priorita rezania
 
-- **Konštrukčné prvky vždy režú nekonštrukčné.** Konštrukčný prvok = Structural Columns, Structural Framing, Structural Foundation a steny alebo stropy so zaškrtnutým Structural.
-- Medzi konštrukčnými prvkami: **základy > stĺpy > trámy > stropy > steny**.
-- Medzi nekonštrukčnými prvkami určí poradie Revit.
-- Existujúce joiny sa menia len vtedy, keď nekonštrukčný prvok reže konštrukčný.
+- Predvolené poradie: **základy > nosné stĺpy > trámy > stropy > steny > strechy > schodiská > stĺpy > podhľady**.
+- V rámci tej istej kategórie reže **konštrukčný prvok nekonštrukčný** (napr. nosná stena predstenu). Konštrukčný = stena alebo strop so zaškrtnutým Structural.
+- Existujúce joiny sa vždy skontrolujú a poradie sa opraví podľa priority.
 
 ## Pravidlá
 
-- Joinujú sa len prvky, ktorých objemy sa **reálne prekrývajú**. Prvky, ktoré sa len dotýkajú plochou (napr. stena na doske), sa nejoinujú.
-- Automaticky sa vynechajú dvojice stena–stena (rieši ich Revit), prvky v skupinách a prvky obsadené iným používateľom.
+- Spájajú sa prvky, ktoré sa **prekrývajú alebo dotýkajú** (tolerancia 1 mm).
+- **Steny so stenami sa spájajú**, okrem stien spojených na koncoch (rohy, T-spoje rieši Revit sám).
+- Vždy sa vynechajú: **závesové steny, zbúrané prvky, prvky v skupinách, prvky v design options** a prvky obsadené iným používateľom.
 - Neúspešný pár beh nezastaví, v reporte je aj s dôvodom.
+- Prvky, ktoré sa takmer dotýkajú, ale Revit ich nespojí, sú v reporte na kontrolu medzery.
 
 ## Podporované kategórie
 
@@ -32,3 +36,4 @@ Steny, stropy a podlahy, podhľady, schodiská, stĺpy, nosné stĺpy, základy,
 
 - **Skupiny:** prvok v skupine sa nedá spojiť s prvkom mimo skupiny. Prvky v rovnakej skupine spoj ručne cez **Edit Group** (prenesie sa do všetkých inštancií).
 - **Schodiská** Join Geometry väčšinou nepodporujú, v reporte sa zobrazia ako neúspešné.
+- Vo veľkom 3D pohľade môže analýza trvať dlhšie. Rozsah obmedz section boxom alebo výberom.
