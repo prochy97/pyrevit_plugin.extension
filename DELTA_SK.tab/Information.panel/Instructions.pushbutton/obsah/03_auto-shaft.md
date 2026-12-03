@@ -64,7 +64,6 @@ Obe rodiny: Generic Model, **wall based**, void zamknutý na obe líca steny, in
 
 - **`DGSK_otvor_stena_obdlznik`** – otvor vycentrovaný na stred, **spodná hrana na Ref. Level**, inštančné parametre `Sirka_otvoru` a `Vyska_otvoru` (dĺžka).
 - **`DGSK_otvor_stena_kruh`** – stred kružnice zamknutý na os a **Ref. Level** (Elevation = os otvoru), inštančný parameter `2_Priemer` (dĺžka).
-- Staršia rodina `DGSK_otvor_stena` funguje ďalej. V existujúcom projekte ju premenuj cez Project Browser → Rename, nenačítavaj novú rodinu vedľa nej.
 - Parameter `ID_otvor` **ručne neprepisuj** – plugin si v ňom pamätá, ku ktorým prvkom otvor patrí.
 
 ## Obmedzenia
