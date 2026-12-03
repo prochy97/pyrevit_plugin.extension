@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """Auto-shaft
-Osadí obdĺžnikové otvory do vybraných typov stien v miestach kolízií
-s nalinkovanými profesiami, spojí blízke otvory a skontroluje existujúce
+Osadí obdĺžnikové a kruhové otvory do vybraných typov stien v miestach
+kolízií s nalinkovanými profesiami, spojí blízke otvory a skontroluje existujúce
 (posunuté, zmenené, bez kolízie). Pracuje iba v aktívnom view.
 """
 __title__ = "Auto-shaft"
-__doc__ = (u"Osadí obdĺžnikové otvory do vybraných typov stien v miestach "
+__doc__ = (u"Osadí obdĺžnikové a kruhové otvory do vybraných typov stien v miestach "
            u"kolízií s linkami profesií, spojí blízke otvory a skontroluje "
            u"existujúce otvory (iba aktívny view).")
 
@@ -35,6 +35,7 @@ BIP = DB.BuiltInParameter
 PARAM_SIRKA = u"Sirka_otvoru"   # inštančný parameter (dĺžka)
 PARAM_VYSKA = u"Vyska_otvoru"   # inštančný parameter (dĺžka)
 PARAM_LINKID = u"ID_otvor"      # inštančný parameter (text)
+PARAM_PRIEMER = u"2_Priemer"    # inštančný parameter kruhovej rodiny (dĺžka)
 
 ZAOKRUHLENIE_MM = 10.0          # rozmer otvoru sa zaokrúhli nahor
 TOLERANCIA_UHLA_DEG = 5.0       # väčší odklon od kolmice = šikmý prechod (osadí sa, vypíše sa)
@@ -44,7 +45,16 @@ MIN_DN_MM = 20.0                # prepíše sa hodnotou z okna
 
 # predvolené hodnoty v okne (pri prvom spustení)
 PREDVOLENY_FILTER = u"RCO"
-PREDVOLENA_RODINA = u"DGSK_otvor_stena"
+PREDVOLENA_RODINA = u"DGSK_otvor_stena_obdlznik"
+PREDVOLENA_RODINA_STARA = u"DGSK_otvor_stena"      # názov pred premenovaním
+PREDVOLENA_RODINA_KRUH = u"DGSK_otvor_stena_kruh"
+
+# tvar otvoru
+REZIM_OBDL = u"obdl"            # všetky otvory obdĺžnikové
+REZIM_TVAR = u"tvar"            # podľa tvaru prvku
+TVAR_OBDL = u"obdl"
+TVAR_KRUH = u"kruh"
+NEUTRALNY = u"*"                # položka bez vlastného tvaru (ručný / neoverený otvor)
 PREDVOLENY_ODSTUP = u"50"
 PREDVOLENE_MIN_DN = u"20"
 PREDVOLENA_MEDZERA = u"100"
@@ -190,6 +200,31 @@ def smer_prvku(elem, ldoc):
     return None
 
 
+def je_kruhovy(elem):
+    """Rovný prvok s kruhovým prierezom: potrubie, chránička, kruhové VZT."""
+    bic = bic_of(elem)
+    if bic in (int(BIC.OST_PipeCurves), int(BIC.OST_Conduit)):
+        return True
+    if bic == int(BIC.OST_DuctCurves):
+        try:
+            for c in elem.ConnectorManager.Connectors:
+                return c.Shape == DB.ConnectorProfileType.Round
+        except Exception:
+            return False
+    return False
+
+
+def kruhove_telo(elem, ldoc):
+    """UniqueId kruhového prvku (izolácia sa berie spolu s jej potrubím),
+    inak None. Kruhový otvor vznikne, len ak ním prechádza jediné
+    kruhové teleso."""
+    if bic_of(elem) in IZOLACIE:
+        elem = hostitel_izolacie(elem, ldoc)
+        if elem is None:
+            return None
+    return elem.UniqueId if je_kruhovy(elem) else None
+
+
 def rozsah_solidu(solid, p0, d):
     """Rozsah solidu v rovine steny: (u_min, u_max, z_min, z_max)."""
     umin = zmin = 1e12
@@ -284,8 +319,16 @@ def vyhodnot_prvok(e, li, wall_solidy, p0, d, n, odstup):
                      rozsah[2] - odstup, rozsah[3] + odstup, uhol]
 
 
-def ciel_otvoru(r):
-    """(šírka, výška, stred pozdĺž steny, spodná hrana) z obdĺžnika."""
+def ciel_otvoru(r, tvar=TVAR_OBDL, opisany=False):
+    """(šírka, výška, stred pozdĺž steny, spodná hrana) z obdĺžnika.
+    Kruh: šírka = výška = priemer. Pre jedno kruhové teleso stačí väčší
+    rozmer stopy, inak kruh opísaný celému obdĺžniku."""
+    if tvar == TVAR_KRUH:
+        du, dz = r[1] - r[0], r[3] - r[2]
+        priemer = zaokruhli_nahor(math.hypot(du, dz) if opisany else max(du, dz))
+        u_stred = (r[0] + r[1]) / 2.0
+        z_spodok = (r[2] + r[3]) / 2.0 - priemer / 2.0
+        return priemer, priemer, u_stred, z_spodok
     sirka = zaokruhli_nahor(r[1] - r[0])
     vyska = zaokruhli_nahor(r[3] - r[2])
     u_stred = (r[0] + r[1]) / 2.0
@@ -300,8 +343,25 @@ def kluce_otvoru(inst):
     return [k for k in p.AsString().split(u";") if k]
 
 
+def tvar_instancie(inst):
+    if kruh_family_id is not None and inst.Symbol.Family.Id.Value == kruh_family_id:
+        return TVAR_KRUH
+    return TVAR_OBDL
+
+
 def skutocny_otvor(inst, p0, d):
-    """(šírka, výška, stred pozdĺž steny, spodná hrana) existujúceho otvoru."""
+    """(šírka, výška, stred pozdĺž steny, spodná hrana) existujúceho otvoru.
+    Kruhový otvor: šírka = výška = priemer, Elevation v rodine je os otvoru."""
+    if tvar_instancie(inst) == TVAR_KRUH:
+        pd = inst.LookupParameter(PARAM_PRIEMER)
+        pe = inst.get_Parameter(BIP.INSTANCE_ELEVATION_PARAM)
+        lvl = doc.GetElement(inst.LevelId)
+        if pd is None or pe is None or lvl is None:
+            return None
+        priemer = pd.AsDouble()
+        u = (inst.Location.Point - p0).DotProduct(d)
+        return (priemer, priemer, u,
+                lvl.ProjectElevation + pe.AsDouble() - priemer / 2.0)
     ps = inst.LookupParameter(PARAM_SIRKA)
     pv = inst.LookupParameter(PARAM_VYSKA)
     pe = inst.get_Parameter(BIP.INSTANCE_ELEVATION_PARAM)
@@ -316,23 +376,28 @@ class ChybaRodiny(Exception):
     pass
 
 
-def nastav_otvor(inst, sirka, vyska, z_spodok, level, kluce):
-    ps = inst.LookupParameter(PARAM_SIRKA)
-    pv = inst.LookupParameter(PARAM_VYSKA)
+def nastav_otvor(inst, sirka, vyska, z_spodok, level, kluce, tvar=TVAR_OBDL):
     pl = inst.LookupParameter(PARAM_LINKID)
     pe = inst.get_Parameter(BIP.INSTANCE_ELEVATION_PARAM)
-    chybajuce = [nazov for nazov, par in
-                 ((PARAM_SIRKA, ps), (PARAM_VYSKA, pv), (PARAM_LINKID, pl),
-                  (u"Elevation from Level", pe))
+    if tvar == TVAR_KRUH:
+        rozmery = [(PARAM_PRIEMER, inst.LookupParameter(PARAM_PRIEMER), sirka)]
+        z_osadenia = z_spodok + sirka / 2.0     # kruhová rodina: Elevation = os
+    else:
+        rozmery = [(PARAM_SIRKA, inst.LookupParameter(PARAM_SIRKA), sirka),
+                   (PARAM_VYSKA, inst.LookupParameter(PARAM_VYSKA), vyska)]
+        z_osadenia = z_spodok
+    kontrola = [(nazov, par) for nazov, par, _ in rozmery] + \
+        [(PARAM_LINKID, pl), (u"Elevation from Level", pe)]
+    chybajuce = [nazov for nazov, par in kontrola
                  if par is None or par.IsReadOnly]
     if chybajuce:
         raise ChybaRodiny(u"Rodina '{}' nemá zapisovateľné inštančné "
-                          u"parametre: {}.".format(symbol.Family.Name,
+                          u"parametre: {}.".format(inst.Symbol.Family.Name,
                                                    u", ".join(chybajuce)))
-    ps.Set(sirka)
-    pv.Set(vyska)
+    for _, par, hodnota in rozmery:
+        par.Set(hodnota)
     pl.Set(u";".join(kluce))
-    pe.Set(z_spodok - level.ProjectElevation)
+    pe.Set(z_osadenia - level.ProjectElevation)
 
 
 def mm_txt(v_ft):
@@ -391,12 +456,14 @@ def unikatne(zoznam):
 
 def spoj_polozky(polozky, medzera):
     """Spojí blízke položky jednej steny. Položka:
-    {"r": [u0,u1,z0,z1], "kluce": [...], "uhol": x, "vlastnici": set()}
+    {"r": [u0,u1,z0,z1], "kluce": [...], "uhol": x, "vlastnici": set(),
+     "tvary": set()}
     K medzere sa pripočíta rezerva na zaokrúhlenie rozmerov, aby po
     zaokrúhlení nahor neostala medzi otvormi menšia medzera, než je nastavená."""
     medzera = medzera + mm2ft(ZAOKRUHLENIE_MM)
     polozky = [dict(p, r=list(p["r"]), kluce=list(p["kluce"]),
-                    vlastnici=set(p["vlastnici"])) for p in polozky]
+                    vlastnici=set(p["vlastnici"]), tvary=set(p["tvary"]))
+               for p in polozky]
     zmena = True
     while zmena:
         zmena = False
@@ -409,6 +476,7 @@ def spoj_polozky(polozky, medzera):
                     a["kluce"] = unikatne(a["kluce"] + b["kluce"])
                     a["uhol"] = max(a["uhol"], b["uhol"])
                     a["vlastnici"] = a["vlastnici"] | b["vlastnici"]
+                    a["tvary"] = a["tvary"] | b["tvary"]
                     del polozky[j]
                     zmena = True
                     break
@@ -460,6 +528,21 @@ def rucny_rect(kluce):
             if len(hodnoty) == 4:
                 return hodnoty
     return None
+
+
+def urci_tvar(c, inf):
+    """Tvar otvoru pre skupinu c -> (tvar, opisaný kruh).
+    Ručný alebo neoverený otvor si drží svoj tvar. Inak je otvor kruhový
+    len v režime podľa tvaru, pre jediné kruhové teleso a kolmý prechod."""
+    telesa = c["tvary"] - set([NEUTRALNY])
+    jedno_kruhove = len(telesa) == 1 and None not in telesa
+    if NEUTRALNY in c["tvary"] and inf is not None:
+        tvar = inf["tvar"]
+        return tvar, tvar == TVAR_KRUH and bool(telesa) and not jedno_kruhove
+    if REZIM_TVARU == REZIM_OBDL or not jedno_kruhove \
+            or c["uhol"] > TOLERANCIA_UHLA_DEG:
+        return TVAR_OBDL, False
+    return TVAR_KRUH, False
 
 
 def rect_z_akt(akt):
@@ -534,6 +617,17 @@ def cfg_get(name, default):
         return default
 
 
+def predvoleny_index(nazvy, ulozena, hladane_rodiny):
+    """Index uloženej voľby, inak prvého typu hľadanej rodiny, inak -1."""
+    if ulozena in nazvy:
+        return nazvy.index(ulozena)
+    for rodina in hladane_rodiny:
+        for i, n in enumerate(nazvy):
+            if n.split(u" : ")[0].lower() == rodina.lower():
+                return i
+    return -1
+
+
 # =====================================================================
 #  2) OKNO S NASTAVENIAMI
 # =====================================================================
@@ -542,20 +636,23 @@ class AutoShaftOkno(forms.WPFWindow):
         forms.WPFWindow.__init__(self, xaml_file)
         self.result = None
 
-        # 1. rodina
+        # 1. tvar a rodiny
         self.nazvy_rodin = sorted(symboly.keys())
         for n in self.nazvy_rodin:
             self.family_cb.Items.Add(n)
-        ulozena = cfg_get("rodina", u"")
-        idx = 0
-        if ulozena in self.nazvy_rodin:
-            idx = self.nazvy_rodin.index(ulozena)
+            self.family_kruh_cb.Items.Add(n)
+        idx = predvoleny_index(self.nazvy_rodin, cfg_get("rodina", u""),
+                               [PREDVOLENA_RODINA, PREDVOLENA_RODINA_STARA])
+        self.family_cb.SelectedIndex = idx if idx >= 0 else 0
+        self.family_kruh_cb.SelectedIndex = predvoleny_index(
+            self.nazvy_rodin, cfg_get("rodina_kruh", u""), [PREDVOLENA_RODINA_KRUH])
+        predvoleny_rezim = REZIM_TVAR if self.family_kruh_cb.SelectedIndex >= 0 \
+            else REZIM_OBDL
+        if cfg_get("tvar_rezim", predvoleny_rezim) == REZIM_TVAR:
+            self.tvar_auto_rb.IsChecked = True
         else:
-            for i, n in enumerate(self.nazvy_rodin):
-                if PREDVOLENA_RODINA.lower() in n.lower():
-                    idx = i
-                    break
-        self.family_cb.SelectedIndex = idx
+            self.tvar_obdl_rb.IsChecked = True
+        self.prepni_tvar()
 
         # 2. konštrukcie
         self.filter_tb.Text = cfg_get("filter", PREDVOLENY_FILTER)
@@ -626,6 +723,8 @@ class AutoShaftOkno(forms.WPFWindow):
         self.prepni_kontrolu()
 
         # udalosti
+        self.tvar_obdl_rb.Checked += lambda s, e: self.prepni_tvar()
+        self.tvar_auto_rb.Checked += lambda s, e: self.prepni_tvar()
         self.uniform_rb.Checked += lambda s, e: self.prepni_rezim()
         self.per_rb.Checked += lambda s, e: self.prepni_rezim()
         self.check_cb.Checked += lambda s, e: self.prepni_kontrolu()
@@ -661,6 +760,9 @@ class AutoShaftOkno(forms.WPFWindow):
         for cb, _ in self.wall_cbs:
             cb.IsChecked = stav
 
+    def prepni_tvar(self):
+        self.family_kruh_cb.IsEnabled = bool(self.tvar_auto_rb.IsChecked)
+
     def prepni_rezim(self):
         jednotny = bool(self.uniform_rb.IsChecked)
         self.uniform_tb.IsEnabled = jednotny
@@ -679,8 +781,21 @@ class AutoShaftOkno(forms.WPFWindow):
             forms.alert(u"Zvoľ aspoň jednu akciu v časti 6.")
             return
         if self.family_cb.SelectedIndex < 0:
-            forms.alert(u"Vyber rodinu otvoru.")
+            forms.alert(u"Vyber rodinu obdĺžnikového otvoru.")
             return
+        rezim_tvaru = REZIM_TVAR if self.tvar_auto_rb.IsChecked else REZIM_OBDL
+        rodina_kruh = self.family_kruh_cb.SelectedItem \
+            if self.family_kruh_cb.SelectedIndex >= 0 else None
+        if rezim_tvaru == REZIM_TVAR:
+            if rodina_kruh is None:
+                forms.alert(u"Vyber rodinu kruhového otvoru alebo zvoľ "
+                            u"obdĺžnikové otvory.")
+                return
+            if symboly[rodina_kruh].Family.Id == \
+                    symboly[self.family_cb.SelectedItem].Family.Id:
+                forms.alert(u"Rodina kruhového otvoru musí byť iná ako "
+                            u"rodina obdĺžnikového otvoru.")
+                return
         steny_ids = set(cb.Tag for cb, _ in self.wall_cbs if cb.IsChecked)
         pary = set()
         for gkey, _, deti_cb in self.strom:
@@ -723,6 +838,8 @@ class AutoShaftOkno(forms.WPFWindow):
         # uloženie nastavení na ďalšie spustenie
         try:
             cfg.set_option("rodina", self.family_cb.SelectedItem)
+            cfg.set_option("rodina_kruh", rodina_kruh or u"")
+            cfg.set_option("tvar_rezim", rezim_tvaru)
             cfg.set_option("filter", self.filter_tb.Text or u"")
             cfg.set_option("rezim", u"jednotny" if jednotny else u"kategorie")
             cfg.set_option("odstup", self.uniform_tb.Text or u"")
@@ -751,6 +868,8 @@ class AutoShaftOkno(forms.WPFWindow):
 
         self.result = {
             "rodina": self.family_cb.SelectedItem,
+            "rodina_kruh": rodina_kruh,
+            "rezim_tvaru": rezim_tvaru,
             "steny": steny_ids,
             "pary": pary,
             "odstupy": odstupy,
@@ -773,6 +892,21 @@ if not vysledok:
 
 volba = vysledok["rodina"]
 symbol = symboly[volba]
+REZIM_TVARU = vysledok["rezim_tvaru"]
+volba_kruh = vysledok["rodina_kruh"]
+# kruhová rodina sa použije aj v obdĺžnikovom režime – na rozpoznanie
+# existujúcich kruhových otvorov, ktoré sa majú prehodiť na obdĺžnikové
+symbol_kruh = symboly.get(volba_kruh) if volba_kruh else None
+if symbol_kruh is not None and symbol_kruh.Family.Id == symbol.Family.Id:
+    symbol_kruh = None
+kruh_family_id = symbol_kruh.Family.Id.Value if symbol_kruh is not None else None
+rodiny_otvorov = set([symbol.Family.Id.Value])
+if kruh_family_id is not None:
+    rodiny_otvorov.add(kruh_family_id)
+
+
+def symbol_pre(tvar):
+    return symbol_kruh if tvar == TVAR_KRUH else symbol
 rob_nove = vysledok["nove"]
 rob_kontrolu = vysledok["kontrola"]
 MIN_DN_MM = vysledok["min_dn"]
@@ -799,7 +933,7 @@ vsetky_otvory = []
 vlastnik_identity = {}      # "uid@stena" -> id otvoru
 for inst in DB.FilteredElementCollector(doc).OfClass(DB.FamilyInstance) \
         .OfCategory(BIC.OST_GenericModel):
-    if inst.Symbol.Family.Id != symbol.Family.Id:
+    if inst.Symbol.Family.Id.Value not in rodiny_otvorov:
         continue
     vsetky_otvory.append(inst)
     for k in kluce_otvoru(inst):
@@ -916,10 +1050,13 @@ pocet_malych = 0
 pocet_uz_ma_otvor = 0
 
 
-def pridaj_polozku(wid, r, kluce, uhol, vlastnik=None):
+def pridaj_polozku(wid, r, kluce, uhol, vlastnik, tvar_id):
+    """tvar_id: UniqueId kruhového telesa, None (obdĺžnikový prvok)
+    alebo NEUTRALNY (ručný / neoverený otvor si drží svoj tvar)."""
     polozky_steny.setdefault(wid, []).append({
         "r": list(r), "kluce": list(kluce), "uhol": uhol,
-        "vlastnici": set([vlastnik]) if vlastnik is not None else set()})
+        "vlastnici": set([vlastnik]) if vlastnik is not None else set(),
+        "tvary": set([tvar_id])})
 
 
 # 5a) nové prvky z vybraných linkov
@@ -974,7 +1111,8 @@ if rob_nove and steny and linky:
                         pocet_uz_ma_otvor += 1
                     else:
                         pridaj_polozku(wid, data[:4],
-                                       [plny_kluc(lname, e.UniqueId, wid)], data[4])
+                                       [plny_kluc(lname, e.UniqueId, wid)], data[4],
+                                       None, kruhove_telo(e, li.GetLinkDocument()))
 
 # 5b) prvky existujúcich otvorov
 info_otvorov = {}   # id -> údaje o otvore
@@ -994,7 +1132,8 @@ if otvory_na_kontrolu:
             inf = {"inst": inst, "id": inst.Id, "wall": wall, "p0": p0, "d": d,
                    "akt": skutocny_otvor(inst, p0, d), "kluce": kluce,
                    "zmazane": 0, "neoverene": 0, "platne": 0,
-                   "rucny_rect": rucny_rect(kluce), "rucny_novy": False}
+                   "rucny_rect": rucny_rect(kluce), "rucny_novy": False,
+                   "tvar": tvar_instancie(inst)}
             if inf["rucny_rect"] is None and inf["akt"] is not None \
                     and not any(rozober_kluc(k) for k in kluce):
                 # otvor bez ID = osadený ručne: pokus o prevzatie
@@ -1002,7 +1141,8 @@ if otvory_na_kontrolu:
                 inf["rucny_novy"] = True
             if inf["rucny_rect"] is not None:
                 # ručný rozmer je minimum – otvor sa nezmenší ani neposunie
-                pridaj_polozku(wid, inf["rucny_rect"], [], 0.0, inst.Id.Value)
+                pridaj_polozku(wid, inf["rucny_rect"], [], 0.0, inst.Id.Value,
+                               NEUTRALNY)
             neoverene_kluce = []
             wall_solidy = STENY_SOLIDY.get(wid)
             for k in kluce:
@@ -1029,13 +1169,14 @@ if otvory_na_kontrolu:
                 if stav == "otvor":
                     pridaj_polozku(wid, data[:4],
                                    [plny_kluc(nazov_linku(li), uid, wid)],
-                                   data[4], inst.Id.Value)
+                                   data[4], inst.Id.Value,
+                                   kruhove_telo(e, li.GetLinkDocument()))
                 elif stav == "bez" and data:
                     neoverene_kluce.append(k)   # zlyhal výpočet, radšej nemazať
             if neoverene_kluce and inf["akt"] is not None:
                 # prvky z nenačítaného linku: zachová sa pôvodný rozmer otvoru
                 pridaj_polozku(wid, rect_z_akt(inf["akt"]), neoverene_kluce,
-                               0.0, inst.Id.Value)
+                               0.0, inst.Id.Value, NEUTRALNY)
             inf["neoverene"] = len(neoverene_kluce)
             info_otvorov[inst.Id.Value] = inf
 
@@ -1075,10 +1216,12 @@ for wid, polozky in polozky_steny.items():
     for c in skupiny:
         z_rozdelenia = bool(c["vlastnici"]) and not (c["vlastnici"] - pouzite)
         c["vlastnici"] = c["vlastnici"] - pouzite
-        ciel = ciel_otvoru(c["r"])
         if not c["vlastnici"]:
+            tvar, opisany = urci_tvar(c, None)
+            ciel = ciel_otvoru(c["r"], tvar, opisany)
             nove_otvory.append({"wall": wall, "ciel": ciel, "kluce": c["kluce"],
-                                "uhol": c["uhol"], "z_rozdelenia": z_rozdelenia})
+                                "uhol": c["uhol"], "z_rozdelenia": z_rozdelenia,
+                                "tvar": tvar})
             ciel_r = [ciel[2] - ciel[0] / 2.0, ciel[2] + ciel[0] / 2.0,
                       ciel[3], ciel[3] + ciel[1]]
             for eid, er in existujuce_na_stene.get(wid, []):
@@ -1112,8 +1255,11 @@ for wid, polozky in polozky_steny.items():
         if inf["rucny_rect"] is not None and not inf["rucny_novy"] and not prvky \
                 and any(rozober_kluc(k) for k in inf["kluce"]):
             rucne_bez_potrubia.append(inf)
+        tvar, opisany = urci_tvar(c, inf)
+        ciel = ciel_otvoru(c["r"], tvar, opisany)
+        zmena_tvaru = tvar != inf["tvar"]
         akt = inf["akt"]
-        zhoda = akt is not None and all(
+        zhoda = akt is not None and not zmena_tvaru and all(
             abs(a - b) <= tol_kontroly for a, b in zip(ciel, akt))
         if inf["neoverene"]:
             neoverene_otvory.append(inf)
@@ -1123,7 +1269,8 @@ for wid, polozky in polozky_steny.items():
         upravy.append({"inf": inf, "ciel": ciel, "kluce": kluce_zapis,
                        "uhol": c["uhol"], "zlucit": zlucit,
                        "len_id": zhoda and not zlucit,
-                       "prevzaty": inf["rucny_novy"]})
+                       "prevzaty": inf["rucny_novy"],
+                       "tvar": tvar, "zmena_tvaru": zmena_tvaru})
 
 bez_kolizie = []
 for oid, inf in info_otvorov.items():
@@ -1143,6 +1290,7 @@ upravy_prevzate = [u for u in upravy if u["prevzaty"]]
 upravy_rozmer = [u for u in upravy if not u["prevzaty"] and not u["len_id"]]
 upravy_id = [u for u in upravy if not u["prevzaty"] and u["len_id"]]
 pocet_zlucenych = sum(len(u["zlucit"]) for u in upravy)
+pocet_zmena_tvaru = len([u for u in upravy if u["zmena_tvaru"]])
 velke_nove = [o for o in nove_otvory if je_velky(o["ciel"])]
 velke_upravy = [u for u in upravy_rozmer + upravy_prevzate if je_velky(u["ciel"])]
 
@@ -1194,6 +1342,9 @@ if akcia_nove or akcia_upravit or akcia_zmazat:
         if pocet_zlucenych:
             riadky.append(u"   – spojenie: {} otvorov sa zlúči do susedných{}".format(
                 pocet_zlucenych, vypnute))
+        if pocet_zmena_tvaru:
+            riadky.append(u"   – zmena tvaru (obdĺžnik ↔ kruh): {}{}".format(
+                pocet_zmena_tvaru, vypnute))
         if upravy_prevzate:
             riadky.append(u"   – prevzaté ručné otvory: {}{}".format(
                 len(upravy_prevzate), vypnute))
@@ -1242,9 +1393,10 @@ if vykonat:
     t.SetFailureHandlingOptions(moznosti)
     t.Start()
     try:
-        if not symbol.IsActive:
-            symbol.Activate()
-            doc.Regenerate()
+        for s in (symbol, symbol_kruh):
+            if s is not None and not s.IsActive:
+                s.Activate()
+        doc.Regenerate()
 
         na_posun = []   # (inst, cieľový stred pozdĺž steny, p0, d)
         na_zmazanie = []
@@ -1256,9 +1408,10 @@ if vykonat:
             level = doc.GetElement(wall.LevelId)
             bod = p0 + d.Multiply(u_stred)
             inst = doc.Create.NewFamilyInstance(
-                DB.XYZ(bod.X, bod.Y, z_spodok), symbol, wall, level,
+                DB.XYZ(bod.X, bod.Y, z_spodok), symbol_pre(o["tvar"]), wall, level,
                 DB.Structure.StructuralType.NonStructural)
-            nastav_otvor(inst, sirka, vyska, z_spodok, level, unikatne(o["kluce"]))
+            nastav_otvor(inst, sirka, vyska, z_spodok, level, unikatne(o["kluce"]),
+                         o["tvar"])
             na_posun.append((inst, u_stred, p0, d))
             osadene_ids[id(o)] = inst.Id
 
@@ -1266,9 +1419,23 @@ if vykonat:
             inf = u["inf"]
             inst = inf["inst"]
             sirka, vyska, u_stred, z_spodok = u["ciel"]
-            nastav_otvor(inst, sirka, vyska, z_spodok,
-                         doc.GetElement(inst.LevelId), unikatne(u["kluce"]))
-            na_posun.append((inst, u_stred, inf["p0"], inf["d"]))
+            level = doc.GetElement(inst.LevelId)
+            if u["zmena_tvaru"]:
+                # rodinu inštancie nemožno prepnúť: osadí sa nový otvor
+                # zvoleného tvaru a pôvodný sa zmaže
+                bod = inf["p0"] + inf["d"].Multiply(u_stred)
+                nova = doc.Create.NewFamilyInstance(
+                    DB.XYZ(bod.X, bod.Y, z_spodok), symbol_pre(u["tvar"]),
+                    inf["wall"], level, DB.Structure.StructuralType.NonStructural)
+                nastav_otvor(nova, sirka, vyska, z_spodok, level,
+                             unikatne(u["kluce"]), u["tvar"])
+                na_posun.append((nova, u_stred, inf["p0"], inf["d"]))
+                na_zmazanie.append(inf["id"])
+                u["nove_id"] = nova.Id
+            else:
+                nastav_otvor(inst, sirka, vyska, z_spodok, level,
+                             unikatne(u["kluce"]), u["tvar"])
+                na_posun.append((inst, u_stred, inf["p0"], inf["d"]))
             na_zmazanie.extend(z["id"] for z in u["zlucit"])
 
         doc.Regenerate()
@@ -1307,15 +1474,25 @@ def statika_txt(ciel):
     return u"⚠ posúdiť" if je_velky(ciel) else u"–"
 
 
-def rozmer_txt(sirka, vyska):
+def tvar_txt(tvar):
+    return u"kruh" if tvar == TVAR_KRUH else u"obdĺžnik"
+
+
+def rozmer_txt(sirka, vyska, tvar=TVAR_OBDL):
+    if tvar == TVAR_KRUH:
+        return u"Ø {}".format(mm_txt(sirka))
     return u"{} × {}".format(mm_txt(sirka), mm_txt(vyska))
 
 
 output.print_md(u"## Auto-shaft – výsledok")
 if not vykonat:
     output.print_md(u"**Len report – model nebol zmenený.**")
-output.print_md(u"View: **{}** | Rodina: **{}** | Linky: **{}**".format(
-    view.Name, volba, u", ".join(nazov_linku(l) for l in linky) or u"–"))
+if REZIM_TVARU == REZIM_TVAR:
+    popis_rodin = u"podľa tvaru prvku – {} / {}".format(volba, volba_kruh)
+else:
+    popis_rodin = u"obdĺžnikové – {}".format(volba)
+output.print_md(u"View: **{}** | Otvory: **{}** | Linky: **{}**".format(
+    view.Name, popis_rodin, u", ".join(nazov_linku(l) for l in linky) or u"–"))
 output.print_md(u"Odsadenie: {} | Spájanie pri medzere pod {:g} mm | "
                 u"Limit pre statika {:g} mm | Limit DN {:g}".format(
                     u", ".join(u"{} {:g} mm".format(nazov, vysledok["odstupy"][gkey])
@@ -1332,6 +1509,9 @@ if rob_nove or nove_otvory:
     output.print_md(u"### Nové otvory")
     output.print_md(u"- {}: **{}**".format(
         u"Osadené" if vykonat else u"Navrhnuté", len(nove_otvory)))
+    if REZIM_TVARU == REZIM_TVAR:
+        output.print_md(u"- Z toho kruhové: **{}**".format(
+            len([1 for o in nove_otvory if o["tvar"] == TVAR_KRUH])))
     output.print_md(u"- Z toho na posúdenie statikom: **{}**".format(len(velke_nove)))
     output.print_md(u"- Z toho šikmé prechody (skontrolovať): **{}**".format(
         len([1 for o in nove_otvory if o["uhol"] > TOLERANCIA_UHLA_DEG])))
@@ -1349,11 +1529,11 @@ if rob_nove or nove_otvory:
             riadky.append([output.linkify(osadene_ids[id(o)]) if id(o) in osadene_ids
                            else u"–",
                            output.linkify(o["wall"].Id),
-                           rozmer_txt(o["ciel"][0], o["ciel"][1]),
+                           rozmer_txt(o["ciel"][0], o["ciel"][1], o["tvar"]),
                            len(unikatne(o["kluce"])), uhol_txt(o["uhol"]),
                            statika_txt(o["ciel"]),
                            u"rozdelenie existujúceho" if o["z_rozdelenia"] else u"nový"])
-        output.print_table(riadky, columns=[u"Otvor", u"Stena", u"Š × V [mm]",
+        output.print_table(riadky, columns=[u"Otvor", u"Stena", u"Rozmer [mm]",
                                             u"Počet prvkov", u"Šikmý prechod",
                                             u"Statika", u"Pôvod"])
     if blizko_existujuceho:
@@ -1366,6 +1546,9 @@ if rob_kontrolu:
         len(info_otvorov), pocet_ok))
     output.print_md(u"- Posunuté alebo zmenený rozmer: **{}**".format(len(upravy_rozmer)))
     output.print_md(u"- Otvory na spojenie so susedným: **{}**".format(pocet_zlucenych))
+    if pocet_zmena_tvaru:
+        output.print_md(u"- Zmena tvaru (obdĺžnik ↔ kruh): **{}**".format(
+            pocet_zmena_tvaru))
     output.print_md(u"- Bez kolízie alebo prvok zmazaný: **{}**".format(len(bez_kolizie)))
     if upravy_prevzate:
         output.print_md(u"- Prevzaté ručné otvory: **{}**".format(len(upravy_prevzate)))
@@ -1391,20 +1574,24 @@ if rob_kontrolu:
             akt = u["inf"]["akt"]
             ciel = u["ciel"]
             if akt is not None:
-                povodne = rozmer_txt(akt[0], akt[1])
+                povodne = rozmer_txt(akt[0], akt[1], u["inf"]["tvar"])
                 posun = max(abs(mm_txt(ciel[2] - akt[2])), abs(mm_txt(ciel[3] - akt[3])))
             else:
                 povodne = posun = u"?"
             spojene = u", ".join(odkaz(z["id"]) for z in u["zlucit"]) or u"–"
-            riadky.append([odkaz(u["inf"]["id"]),
+            riadky.append([odkaz(u.get("nove_id", u["inf"]["id"])),
                            u"ručný" if u["inf"]["rucny_rect"] is not None else u"–",
                            output.linkify(u["inf"]["wall"].Id),
-                           povodne, rozmer_txt(ciel[0], ciel[1]), posun, spojene,
+                           povodne, rozmer_txt(ciel[0], ciel[1], u["tvar"]), posun,
+                           u"{} → {}".format(tvar_txt(u["inf"]["tvar"]),
+                                             tvar_txt(u["tvar"]))
+                           if u["zmena_tvaru"] else u"–",
+                           spojene,
                            uhol_txt(u["uhol"]), statika_txt(ciel), akcia])
         output.print_md(u"#### Posunuté, zmenené a spájané otvory")
         output.print_table(riadky, columns=[u"Otvor", u"Ručný", u"Stena",
-                                            u"Pôvodne Š × V", u"Nové Š × V",
-                                            u"Posun [mm]",
+                                            u"Pôvodne", u"Nové",
+                                            u"Posun [mm]", u"Zmena tvaru",
                                             u"Spojené otvory (zmažú sa)",
                                             u"Šikmý prechod", u"Statika", u"Akcia"])
 
@@ -1419,11 +1606,11 @@ if rob_kontrolu:
         for u in upravy_prevzate:
             akt = u["inf"]["akt"]
             ciel = u["ciel"]
-            povodne = rozmer_txt(akt[0], akt[1]) if akt else u"?"
+            povodne = rozmer_txt(akt[0], akt[1], u["inf"]["tvar"]) if akt else u"?"
             zvacseny = akt is not None and (ciel[0] > akt[0] + tol_kontroly
                                             or ciel[1] > akt[1] + tol_kontroly)
             riadky.append([odkaz(u["inf"]["id"]), output.linkify(u["inf"]["wall"].Id),
-                           povodne, rozmer_txt(ciel[0], ciel[1]),
+                           povodne, rozmer_txt(ciel[0], ciel[1], u["tvar"]),
                            u"áno" if zvacseny else u"nie",
                            len([k for k in u["kluce"] if rozober_kluc(k)]),
                            u", ".join(odkaz(z["id"]) for z in u["zlucit"]) or u"–",
@@ -1431,8 +1618,8 @@ if rob_kontrolu:
         output.print_md(u"#### Prevzaté ručné otvory")
         output.print_md(u"Ručný rozmer ostáva ako minimum – otvor sa môže len "
                         u"zväčšiť, nezmenší sa, neposunie ani nezmaže.")
-        output.print_table(riadky, columns=[u"Otvor", u"Stena", u"Ručný Š × V",
-                                            u"Nové Š × V", u"Zväčšený",
+        output.print_table(riadky, columns=[u"Otvor", u"Stena", u"Ručný rozmer",
+                                            u"Nový rozmer", u"Zväčšený",
                                             u"Počet prvkov",
                                             u"Spojené otvory (zmažú sa)", u"Akcia"])
 
