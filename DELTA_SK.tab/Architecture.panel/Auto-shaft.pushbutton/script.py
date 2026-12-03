@@ -46,7 +46,6 @@ MIN_DN_MM = 20.0                # prepíše sa hodnotou z okna
 # predvolené hodnoty v okne (pri prvom spustení)
 PREDVOLENY_FILTER = u"RCO"
 PREDVOLENA_RODINA = u"DGSK_otvor_stena_obdlznik"
-PREDVOLENA_RODINA_STARA = u"DGSK_otvor_stena"      # názov pred premenovaním
 PREDVOLENA_RODINA_KRUH = u"DGSK_otvor_stena_kruh"
 
 # tvar otvoru
@@ -642,7 +641,7 @@ class AutoShaftOkno(forms.WPFWindow):
             self.family_cb.Items.Add(n)
             self.family_kruh_cb.Items.Add(n)
         idx = predvoleny_index(self.nazvy_rodin, cfg_get("rodina", u""),
-                               [PREDVOLENA_RODINA, PREDVOLENA_RODINA_STARA])
+                               [PREDVOLENA_RODINA])
         self.family_cb.SelectedIndex = idx if idx >= 0 else 0
         self.family_kruh_cb.SelectedIndex = predvoleny_index(
             self.nazvy_rodin, cfg_get("rodina_kruh", u""), [PREDVOLENA_RODINA_KRUH])
