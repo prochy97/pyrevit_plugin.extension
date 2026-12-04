@@ -8,7 +8,7 @@ Osadí obdĺžnikové a kruhové otvory do stien v miestach, kde nimi prechádza
 2. Spusti **Auto-shaft** a nastav okno:
   - **1. Tvar a rodina otvoru** – *Obdĺžnikové* (všetky otvory obdĺžnikové) alebo *Podľa tvaru prvku* (kruhové prvky dostanú kruhový otvor). Predvolené rodiny `DGSK_otvor_stena_obdlznik` a `DGSK_otvor_stena_kruh`.
   - **2. Výber konštrukcií** – typy stien, do ktorých sa majú robiť otvory. Typy s „RCO“ v názve sú predoznačené, výber sa dá upraviť.
-  - **3. Linky profesií** – kategórie Pipes, Ducts, Cable Trays a Conduits. Po rozbalení môžeš vypnúť jednotlivé linky (napr. Pipes zo SHZ).
+  - **3. Linky profesií** – kategórie Pipes, Ducts, Cable Trays a Conduits vrátane tvaroviek, armatúr a príslušenstva (napr. požiarne klapky). Po rozbalení môžeš vypnúť jednotlivé linky (napr. Pipes zo SHZ).
   - **4. Odsadenie otvoru** – jednotné alebo podľa kategórie a od akého DN sa majú robiť otvory pre potrubia.
   - **5. Dodatočné informácie** – medzera, pri ktorej sa otvory spoja, a rozmer, od ktorého sa otvor označí na posúdenie statikom.
   - **6. Typ akcie** – osadiť nové otvory, skontrolovať existujúce, upraviť ich a zmazať nepotrebné.
@@ -25,7 +25,7 @@ Okno si pamätá posledné nastavenia. Celú operáciu vrátiš jedným **Ctrl+Z
 - Zarátajú sa aj kolená, odbočky a izolácia.
 - Potrubia a chráničky menšie ako nastavené DN sa neosádzajú. Rozhoduje svetlosť potrubia bez izolácie.
 - **Kruhový otvor** (režim *Podľa tvaru prvku*) dostane samostatné potrubie, chránička alebo kruhové VZT, ak prechádza stenou kolmo (odklon do 5°). Priemer = vonkajší priemer vrátane izolácie + 2 × odsadenie, zaokrúhlený nahor na 10 mm.
-- **Vždy obdĺžnikové** sú spojené otvory (aj z viacerých kruhových potrubí), tvarovky, káblové žľaby, hranaté a oválne VZT a šikmé prechody.
+- **Vždy obdĺžnikové** sú spojené otvory (aj z viacerých kruhových potrubí), tvarovky, armatúry a príslušenstvo (napr. požiarne klapky), káblové žľaby, hranaté a oválne VZT a šikmé prechody.
 - **Šikmý prechod** dostane väčší otvor, ktorý pokryje celý pretiahnutý prienik. Prechody s odklonom nad 5° sú v reporte označené na kontrolu.
 - Prvky vedené **pozdĺž v stene** sa neosádzajú, v reporte sú na ručné riešenie.
 
