@@ -61,10 +61,13 @@ PREDVOLENY_LIMIT_STATIKA = u"500"
 
 # kľúč (= začiatok názvu poľa odsadenia v ui.xaml), názov, popis, kategórie
 SKUPINY = [
-    ("pipes", u"Pipes", u"potrubia vrátane kolien, odbočiek a izolácie",
-     [BIC.OST_PipeCurves, BIC.OST_PipeFitting, BIC.OST_PipeInsulations]),
-    ("ducts", u"Ducts", u"VZT potrubia vrátane kolien, odbočiek a izolácie",
-     [BIC.OST_DuctCurves, BIC.OST_DuctFitting, BIC.OST_DuctInsulations]),
+    ("pipes", u"Pipes", u"potrubia vrátane kolien, odbočiek, armatúr a izolácie",
+     [BIC.OST_PipeCurves, BIC.OST_PipeFitting, BIC.OST_PipeAccessory,
+      BIC.OST_PipeInsulations]),
+    ("ducts", u"Ducts", u"VZT potrubia vrátane kolien, odbočiek, príslušenstva "
+                        u"(požiarne klapky) a izolácie",
+     [BIC.OST_DuctCurves, BIC.OST_DuctFitting, BIC.OST_DuctAccessory,
+      BIC.OST_DuctInsulations]),
     ("trays", u"Cable Trays", u"káblové žľaby vrátane kolien a odbočiek",
      [BIC.OST_CableTray, BIC.OST_CableTrayFitting]),
     ("conduits", u"Conduits", u"chráničky vrátane kolien",
@@ -73,8 +76,8 @@ SKUPINY = [
 
 # kategórie, na ktoré sa uplatní limit DN
 DN_KATEGORIE = set(int(c) for c in [
-    BIC.OST_PipeCurves, BIC.OST_PipeFitting, BIC.OST_PipeInsulations,
-    BIC.OST_Conduit, BIC.OST_ConduitFitting])
+    BIC.OST_PipeCurves, BIC.OST_PipeFitting, BIC.OST_PipeAccessory,
+    BIC.OST_PipeInsulations, BIC.OST_Conduit, BIC.OST_ConduitFitting])
 
 IZOLACIE = set(int(c) for c in [BIC.OST_PipeInsulations,
                                 BIC.OST_DuctInsulations])
