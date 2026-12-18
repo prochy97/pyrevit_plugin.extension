@@ -2,7 +2,8 @@
 """Auto-shaft
 Osadí obdĺžnikové a kruhové otvory do vybraných typov stien v miestach
 kolízií s nalinkovanými profesiami, spojí blízke otvory a skontroluje existujúce
-(posunuté, zmenené, bez kolízie). Pracuje iba v aktívnom view.
+(posunuté, zmenené, bez kolízie). Otvory so zaškrtnutým Zamknuty_otvor
+nemení. Pracuje iba v aktívnom view.
 """
 __title__ = "Auto-shaft"
 __doc__ = (u"Osadí obdĺžnikové a kruhové otvory do vybraných typov stien v miestach "
@@ -11,6 +12,7 @@ __doc__ = (u"Osadí obdĺžnikové a kruhové otvory do vybraných typov stien v
 
 import math
 import os
+import time
 
 import clr
 clr.AddReference("PresentationCore")
@@ -19,12 +21,14 @@ clr.AddReference("WindowsBase")
 
 from System.Collections.Generic import List
 from pyrevit import revit, DB, forms, script
+import delta_log
 from System.Windows import Thickness, FontWeights
 from System.Windows.Controls import CheckBox, TreeViewItem
 
 doc = revit.doc
 view = doc.ActiveView
 output = script.get_output()
+CAS_STARTU = time.time()
 
 BIC = DB.BuiltInCategory
 BIP = DB.BuiltInParameter
@@ -36,6 +40,8 @@ PARAM_SIRKA = u"Sirka_otvoru"   # inštančný parameter (dĺžka)
 PARAM_VYSKA = u"Vyska_otvoru"   # inštančný parameter (dĺžka)
 PARAM_LINKID = u"ID_otvor"      # inštančný parameter (text)
 PARAM_PRIEMER = u"2_Priemer"    # inštančný parameter kruhovej rodiny (dĺžka)
+PARAM_ZAMOK = u"Zamknuty_otvor" # inštančný parameter (Yes/No) – zamknutý otvor
+                                # plugin nemení, nemaže a nič doň nezapisuje
 
 ZAOKRUHLENIE_MM = 10.0          # rozmer otvoru sa zaokrúhli nahor
 TOLERANCIA_UHLA_DEG = 5.0       # väčší odklon od kolmice = šikmý prechod (osadí sa, vypíše sa)
@@ -53,7 +59,7 @@ REZIM_OBDL = u"obdl"            # všetky otvory obdĺžnikové
 REZIM_TVAR = u"tvar"            # podľa tvaru prvku
 TVAR_OBDL = u"obdl"
 TVAR_KRUH = u"kruh"
-NEUTRALNY = u"*"                # položka bez vlastného tvaru (ručný / neoverený otvor)
+NEUTRALNY = u"*"                # položka bez vlastného tvaru (neoverený otvor)
 PREDVOLENY_ODSTUP = u"50"
 PREDVOLENE_MIN_DN = u"20"
 PREDVOLENA_MEDZERA = u"100"
@@ -511,31 +517,40 @@ class PotlacVarovania(DB.IFailuresPreprocessor):
         return DB.FailureProcessingResult.Continue
 
 
-RUCNY_ZNACKA = u"RUCNY:"
+RUCNY_ZNACKA = u"RUCNY:"        # stará značka ručného otvoru – prevedie sa na zamknutý
 
 
-def rucny_token(r):
-    """Značka ručného otvoru s jeho minimálnym obdĺžnikom (mm)."""
-    return RUCNY_ZNACKA + u",".join(u"{:.1f}".format(ft2mm(x)) for x in r)
+def ma_rucnu_znacku(kluce):
+    return any(k.startswith(RUCNY_ZNACKA) for k in kluce)
 
 
-def rucny_rect(kluce):
-    """Minimálny obdĺžnik ručného otvoru zo značky v ID_otvor, inak None."""
-    for k in kluce:
-        if k.startswith(RUCNY_ZNACKA):
-            try:
-                hodnoty = [mm2ft(float(x)) for x in k[len(RUCNY_ZNACKA):].split(u",")]
-            except ValueError:
-                return None
-            if len(hodnoty) == 4:
-                return hodnoty
-    return None
+def bez_rucnej_znacky(kluce):
+    return [k for k in kluce if not k.startswith(RUCNY_ZNACKA)]
+
+
+def vztah_k_zamknutym(r, zamknute_steny):
+    """Vzťah obdĺžnika prvku (s odstupom) k zamknutým otvorom jednej steny.
+    -> ("kryty", id, 0) prvok je celý v zamknutom otvore
+       ("presahuje", id, presah) prvok zasahuje do zamknutého otvoru, ale trčí z neho
+       (None, None, 0) zamknutého otvoru sa nedotýka"""
+    tol = mm2ft(TOLERANCIA_KONTROLY_MM)
+    for zid, zr in zamknute_steny:
+        if r[0] >= zr[0] - tol and r[1] <= zr[1] + tol \
+                and r[2] >= zr[2] - tol and r[3] <= zr[3] + tol:
+            return "kryty", zid, 0.0
+    for zid, zr in zamknute_steny:
+        gap_u = max(zr[0] - r[1], r[0] - zr[1])
+        gap_z = max(zr[2] - r[3], r[2] - zr[3])
+        if gap_u < -tol and gap_z < -tol:
+            presah = max(zr[0] - r[0], r[1] - zr[1], zr[2] - r[2], r[3] - zr[3], 0.0)
+            return "presahuje", zid, presah
+    return None, None, 0.0
 
 
 def urci_tvar(c, inf):
     """Tvar otvoru pre skupinu c -> (tvar, opisaný kruh).
-    Ručný alebo neoverený otvor si drží svoj tvar. Inak je otvor kruhový
-    len v režime podľa tvaru, pre jediné kruhové teleso a kolmý prechod."""
+    Neoverený otvor si drží svoj tvar. Inak je otvor kruhový len v režime
+    podľa tvaru, pre jediné kruhové teleso a kolmý prechod."""
     telesa = c["tvary"] - set([NEUTRALNY])
     jedno_kruhove = len(telesa) == 1 and None not in telesa
     if NEUTRALNY in c["tvary"] and inf is not None:
@@ -550,6 +565,15 @@ def urci_tvar(c, inf):
 def rect_z_akt(akt):
     """[u0,u1,z0,z1] zo skutočného otvoru (šírka, výška, stred u, spodok z)."""
     return [akt[2] - akt[0] / 2.0, akt[2] + akt[0] / 2.0, akt[3], akt[3] + akt[1]]
+
+
+def zaloguj(vysledok_behu, udaje=None, chyba=u""):
+    """Zápis do logu používania – nikdy nezastaví nástroj."""
+    try:
+        delta_log.zapis(u"Auto-shaft", doc, vysledok_behu,
+                        time.time() - CAS_STARTU, udaje, chyba)
+    except Exception:
+        pass
 
 
 # =====================================================================
@@ -890,6 +914,7 @@ okno = AutoShaftOkno(os.path.join(os.path.dirname(__file__), "ui.xaml"))
 okno.ShowDialog()
 vysledok = okno.result
 if not vysledok:
+    zaloguj(u"zrušené v okne")
     script.exit()
 
 volba = vysledok["rodina"]
@@ -931,13 +956,50 @@ def je_velky(ciel):
 # =====================================================================
 #  3) EXISTUJÚCE OTVORY, STENY, LINKY
 # =====================================================================
-vsetky_otvory = []
-vlastnik_identity = {}      # "uid@stena" -> id otvoru
-for inst in DB.FilteredElementCollector(doc).OfClass(DB.FamilyInstance) \
-        .OfCategory(BIC.OST_GenericModel):
-    if inst.Symbol.Family.Id.Value not in rodiny_otvorov:
+vsetky_otvory = [inst for inst in DB.FilteredElementCollector(doc)
+                 .OfClass(DB.FamilyInstance).OfCategory(BIC.OST_GenericModel)
+                 if inst.Symbol.Family.Id.Value in rodiny_otvorov]
+
+# rodiny bez parametra Zamknuty_otvor (plugin beží ďalej, nič nezamkne)
+rodiny_bez_zamku = sorted(set(inst.Symbol.Family.Name for inst in vsetky_otvory
+                              if inst.LookupParameter(PARAM_ZAMOK) is None))
+
+# zamknuté otvory na stenách v aktívnom view:
+#   "zamknuty"   – zaškrtnutý Zamknuty_otvor
+#   "novy_rucny" – osadený ručne (bez ID_otvor) – zamkne sa
+#   "z_rucneho"  – stará značka RUCNY: – zamkne sa a značka sa odstráni
+zamknute = {}               # id otvoru -> údaje
+zamknute_na_stene = {}      # id steny -> [(ElementId otvoru, [u0,u1,z0,z1])]
+for inst in vsetky_otvory:
+    host = inst.Host
+    if host is None or host.Id.Value not in steny_vo_view or not je_rovna_stena(host):
         continue
-    vsetky_otvory.append(inst)
+    kluce = kluce_otvoru(inst)
+    pz = inst.LookupParameter(PARAM_ZAMOK)
+    if pz is not None and pz.AsInteger() == 1:
+        dovod = "zamknuty"
+    elif ma_rucnu_znacku(kluce):
+        dovod = "z_rucneho"
+    elif not any(rozober_kluc(k) for k in kluce):
+        dovod = "novy_rucny"
+    else:
+        continue
+    p0, d, n = ram_steny(host)
+    akt = skutocny_otvor(inst, p0, d)
+    r = rect_z_akt(akt) if akt is not None else None
+    zamknute[inst.Id.Value] = {
+        "inst": inst, "id": inst.Id, "wall": host, "r": r, "akt": akt,
+        "tvar": tvar_instancie(inst), "dovod": dovod, "kluce": kluce,
+        "da_sa_zamknut": pz is not None and not pz.IsReadOnly,
+        "prvky": 0}
+    if r is not None:
+        zamknute_na_stene.setdefault(host.Id.Value, []).append((inst.Id, r))
+
+# vlastníci prvkov – zamknuté otvory sa neberú, ich prvky sa vyhodnotia geometricky
+vlastnik_identity = {}      # "uid@stena" -> id otvoru
+for inst in vsetky_otvory:
+    if inst.Id.Value in zamknute:
+        continue
     for k in kluce_otvoru(inst):
         rozobrany = rozober_kluc(k)
         if rozobrany:
@@ -947,8 +1009,8 @@ otvory_na_kontrolu = []
 if rob_kontrolu:
     for inst in vsetky_otvory:
         host = inst.Host
-        if host is not None and host.Id.Value in steny_vo_view \
-                and je_rovna_stena(host):
+        if inst.Id.Value not in zamknute and host is not None \
+                and host.Id.Value in steny_vo_view and je_rovna_stena(host):
             otvory_na_kontrolu.append(inst)
 kontrolovane_ids = set(inst.Id.Value for inst in otvory_na_kontrolu)
 
@@ -1050,6 +1112,25 @@ v_stene = []             # [link, id prvku, kategória, stena, uhol]
 chyby_geometrie = []     # [link, id prvku, stena]
 pocet_malych = 0
 pocet_uz_ma_otvor = 0
+pocet_v_zamknutom = 0    # prvky celé v zamknutom otvore – nový otvor netreba
+presahuje_zamknuty = []  # [link, id prvku, kategória, stena, zamknutý otvor, presah]
+
+
+def over_zamknute(wid, r, lname, e, wall):
+    """True, ak prvok zasahuje do zamknutého otvoru – vtedy ho rieši
+    zamknutý otvor a plugin preň nič neosadí ani neupraví."""
+    global pocet_v_zamknutom
+    vztah, zid, presah = vztah_k_zamknutym(r, zamknute_na_stene.get(wid, []))
+    if vztah is None:
+        return False
+    zamknute[zid.Value]["prvky"] += 1
+    if vztah == "kryty":
+        pocet_v_zamknutom += 1
+    else:
+        presahuje_zamknuty.append([lname, e.Id.Value, e.Category.Name,
+                                   output.linkify(wall.Id), output.linkify(zid),
+                                   mm_txt(presah)])
+    return True
 
 
 def pridaj_polozku(wid, r, kluce, uhol, vlastnik, tvar_id):
@@ -1068,6 +1149,7 @@ if rob_nove and steny and linky:
             cancellable=True) as pb:
         for idx, wall in enumerate(steny):
             if pb.cancelled:
+                zaloguj(u"zrušené počas výpočtu")
                 script.exit()
             pb.update_progress(idx + 1, len(steny))
 
@@ -1109,6 +1191,8 @@ if rob_nove and steny and linky:
                         if data:
                             chyby_geometrie.append([lname, e.Id.Value,
                                                     output.linkify(wall.Id)])
+                    elif over_zamknute(wid, data[:4], lname, e, wall):
+                        pass
                     elif vlastnik is not None:
                         pocet_uz_ma_otvor += 1
                     else:
@@ -1124,6 +1208,7 @@ if otvory_na_kontrolu:
             cancellable=True) as pb:
         for idx, inst in enumerate(otvory_na_kontrolu):
             if pb.cancelled:
+                zaloguj(u"zrušené počas výpočtu")
                 script.exit()
             pb.update_progress(idx + 1, len(otvory_na_kontrolu))
 
@@ -1133,18 +1218,8 @@ if otvory_na_kontrolu:
             kluce = kluce_otvoru(inst)
             inf = {"inst": inst, "id": inst.Id, "wall": wall, "p0": p0, "d": d,
                    "akt": skutocny_otvor(inst, p0, d), "kluce": kluce,
-                   "zmazane": 0, "neoverene": 0, "platne": 0,
-                   "rucny_rect": rucny_rect(kluce), "rucny_novy": False,
+                   "zmazane": 0, "neoverene": 0, "platne": 0, "v_zamknutom": 0,
                    "tvar": tvar_instancie(inst)}
-            if inf["rucny_rect"] is None and inf["akt"] is not None \
-                    and not any(rozober_kluc(k) for k in kluce):
-                # otvor bez ID = osadený ručne: pokus o prevzatie
-                inf["rucny_rect"] = rect_z_akt(inf["akt"])
-                inf["rucny_novy"] = True
-            if inf["rucny_rect"] is not None:
-                # ručný rozmer je minimum – otvor sa nezmenší ani neposunie
-                pridaj_polozku(wid, inf["rucny_rect"], [], 0.0, inst.Id.Value,
-                               NEUTRALNY)
             neoverene_kluce = []
             wall_solidy = STENY_SOLIDY.get(wid)
             for k in kluce:
@@ -1168,7 +1243,10 @@ if otvory_na_kontrolu:
                     continue
                 stav, data = vyhodnot_prvok(e, li, wall_solidy, p0, d, n,
                                             odstup_kat[bic])
-                if stav == "otvor":
+                if stav == "otvor" and over_zamknute(wid, data[:4], nazov_linku(li),
+                                                     e, wall):
+                    inf["v_zamknutom"] += 1     # prvok prešiel do zamknutého otvoru
+                elif stav == "otvor":
                     pridaj_polozku(wid, data[:4],
                                    [plny_kluc(nazov_linku(li), uid, wid)],
                                    data[4], inst.Id.Value,
@@ -1188,7 +1266,8 @@ if rob_nove and not rob_kontrolu:
     ids_stien = set(w.Id.Value for w in steny)
     for inst in vsetky_otvory:
         host = inst.Host
-        if host is None or host.Id.Value not in ids_stien:
+        if host is None or host.Id.Value not in ids_stien \
+                or inst.Id.Value in zamknute:
             continue
         p0, d, n = ram_steny(host)
         akt = skutocny_otvor(inst, p0, d)
@@ -1202,12 +1281,23 @@ if rob_nove and not rob_kontrolu:
 nove_otvory = []        # {"wall", "ciel", "kluce", "uhol"}
 upravy = []             # {"inf", "ciel", "kluce", "uhol", "zlucit": [inf], "len_id"}
 neoverene_otvory = []
-bez_id = []                # ručné otvory, ktorými nič neprechádza – nemenia sa
-prekryte_rucne = []        # ručné otvory v jednej skupine s iným ručným
-rucne_bez_potrubia = []    # prevzaté ručné otvory, z ktorých potrubie zmizlo
 blizko_existujuceho = []   # [stena, id existujúceho otvoru]
+blizko_zamknuteho = []     # ("novy" | "uprava", záznam, ElementId zamknutého otvoru)
 pouzite = set()
 pocet_ok = 0
+
+
+def rect_ciela(ciel):
+    return [ciel[2] - ciel[0] / 2.0, ciel[2] + ciel[0] / 2.0,
+            ciel[3], ciel[3] + ciel[1]]
+
+
+def skontroluj_blizko_zamknuteho(wid, ciel, druh, zaznam):
+    """Zamknutý otvor sa nespája – blízky otvor sa len nahlási."""
+    for zid, zr in zamknute_na_stene.get(wid, []):
+        if su_blizko(rect_ciela(ciel), zr, medzera_ft):
+            blizko_zamknuteho.append((druh, zaznam, zid))
+
 
 for wid, polozky in polozky_steny.items():
     wall = doc.GetElement(DB.ElementId(wid))
@@ -1221,42 +1311,27 @@ for wid, polozky in polozky_steny.items():
         if not c["vlastnici"]:
             tvar, opisany = urci_tvar(c, None)
             ciel = ciel_otvoru(c["r"], tvar, opisany)
-            nove_otvory.append({"wall": wall, "ciel": ciel, "kluce": c["kluce"],
-                                "uhol": c["uhol"], "z_rozdelenia": z_rozdelenia,
-                                "tvar": tvar})
-            ciel_r = [ciel[2] - ciel[0] / 2.0, ciel[2] + ciel[0] / 2.0,
-                      ciel[3], ciel[3] + ciel[1]]
+            novy = {"wall": wall, "ciel": ciel, "kluce": c["kluce"],
+                    "uhol": c["uhol"], "z_rozdelenia": z_rozdelenia, "tvar": tvar}
+            nove_otvory.append(novy)
             for eid, er in existujuce_na_stene.get(wid, []):
-                if su_blizko(ciel_r, er, medzera_ft):
+                if su_blizko(rect_ciela(ciel), er, medzera_ft):
                     blizko_existujuceho.append([output.linkify(wall.Id),
                                                 output.linkify(eid)])
+            skontroluj_blizko_zamknuteho(wid, ciel, "novy", novy)
             continue
 
         pouzite.update(c["vlastnici"])
-        def je_rucny(i):
-            return info_otvorov[i]["rucny_rect"] is not None
 
         def plocha(i):
             akt_i = info_otvorov[i]["akt"]
             return akt_i[0] * akt_i[1] if akt_i else 0
 
-        # ručné otvory majú prednosť a nikdy sa nemažú pri spájaní
-        poradie = sorted(c["vlastnici"],
-                         key=lambda i: (0 if je_rucny(i) else 1, -plocha(i)))
+        # ostane najväčší otvor skupiny, ostatné sa doň zlúčia
+        poradie = sorted(c["vlastnici"], key=lambda i: -plocha(i))
         inf = info_otvorov[poradie[0]]
-        zlucit = [info_otvorov[i] for i in poradie[1:] if not je_rucny(i)]
-        for i in poradie[1:]:
-            if je_rucny(i):
-                prekryte_rucne.append(info_otvorov[i])
-        prvky = unikatne([k for k in c["kluce"] if rozober_kluc(k)])
-        if inf["rucny_novy"] and not prvky and not zlucit:
-            bez_id.append(inf)          # ručným otvorom nič neprechádza
-            continue
-        kluce_zapis = prvky + ([rucny_token(inf["rucny_rect"])]
-                               if inf["rucny_rect"] is not None else [])
-        if inf["rucny_rect"] is not None and not inf["rucny_novy"] and not prvky \
-                and any(rozober_kluc(k) for k in inf["kluce"]):
-            rucne_bez_potrubia.append(inf)
+        zlucit = [info_otvorov[i] for i in poradie[1:]]
+        kluce_zapis = unikatne([k for k in c["kluce"] if rozober_kluc(k)])
         tvar, opisany = urci_tvar(c, inf)
         ciel = ciel_otvoru(c["r"], tvar, opisany)
         zmena_tvaru = tvar != inf["tvar"]
@@ -1268,33 +1343,35 @@ for wid, polozky in polozky_steny.items():
         if not zlucit and zhoda and set(kluce_zapis) == set(inf["kluce"]):
             pocet_ok += 1
             continue
-        upravy.append({"inf": inf, "ciel": ciel, "kluce": kluce_zapis,
-                       "uhol": c["uhol"], "zlucit": zlucit,
-                       "len_id": zhoda and not zlucit,
-                       "prevzaty": inf["rucny_novy"],
-                       "tvar": tvar, "zmena_tvaru": zmena_tvaru})
+        uprava = {"inf": inf, "ciel": ciel, "kluce": kluce_zapis,
+                  "uhol": c["uhol"], "zlucit": zlucit,
+                  "len_id": zhoda and not zlucit,
+                  "tvar": tvar, "zmena_tvaru": zmena_tvaru}
+        upravy.append(uprava)
+        if not uprava["len_id"]:
+            skontroluj_blizko_zamknuteho(wid, ciel, "uprava", uprava)
 
 bez_kolizie = []
 for oid, inf in info_otvorov.items():
     if oid in pouzite:
         continue
-    if not inf["platne"]:
-        bez_id.append(inf)
-        continue
     if inf["neoverene"]:
         neoverene_otvory.append(inf)    # nedá sa overiť – nikdy nemazať
         continue
-    inf["stav"] = "zmazany" if inf["platne"] and inf["zmazane"] == inf["platne"] \
-        else "bez_kolizie"
+    if inf["v_zamknutom"]:
+        inf["stav"] = "zamknuty"
+    elif inf["platne"] and inf["zmazane"] == inf["platne"]:
+        inf["stav"] = "zmazany"
+    else:
+        inf["stav"] = "bez_kolizie"
     bez_kolizie.append(inf)
 
-upravy_prevzate = [u for u in upravy if u["prevzaty"]]
-upravy_rozmer = [u for u in upravy if not u["prevzaty"] and not u["len_id"]]
-upravy_id = [u for u in upravy if not u["prevzaty"] and u["len_id"]]
+upravy_rozmer = [u for u in upravy if not u["len_id"]]
+upravy_id = [u for u in upravy if u["len_id"]]
 pocet_zlucenych = sum(len(u["zlucit"]) for u in upravy)
 pocet_zmena_tvaru = len([u for u in upravy if u["zmena_tvaru"]])
 velke_nove = [o for o in nove_otvory if je_velky(o["ciel"])]
-velke_upravy = [u for u in upravy_rozmer + upravy_prevzate if je_velky(u["ciel"])]
+velke_upravy = [u for u in upravy_rozmer if je_velky(u["ciel"])]
 
 akcia_nove = [o for o in nove_otvory
               if (o["z_rozdelenia"] and vysledok["upravit"])
@@ -1327,11 +1404,27 @@ for inf in akcia_zmazat:
         _zmazat.append(inf)
 akcia_zmazat = _zmazat
 
+# ručné otvory a otvory so starou značkou RUCNY: sa zamknú
+na_zamknutie = [z for z in zamknute.values() if z["dovod"] != "zamknuty"]
+nezamknutelne = [z for z in na_zamknutie if not z["da_sa_zamknut"]]
+akcia_zamknut = []
+for z in na_zamknutie:
+    if not z["da_sa_zamknut"]:
+        continue
+    if obsadeny(z["id"]):
+        obsadene.append([output.linkify(z["id"]), u"otvor – nezamkne sa"])
+    else:
+        akcia_zamknut.append(z)
+pocet_novych_rucnych = len([z for z in na_zamknutie if z["dovod"] == "novy_rucny"])
+pocet_z_rucnych = len([z for z in na_zamknutie if z["dovod"] == "z_rucneho"])
+
 # =====================================================================
 #  7) SÚHRN A POTVRDENIE
 # =====================================================================
 vykonat = False
-if akcia_nove or akcia_upravit or akcia_zmazat:
+bol_suhrn = False
+if akcia_nove or akcia_upravit or akcia_zmazat or akcia_zamknut:
+    bol_suhrn = True
     riadky = []
     if rob_nove:
         riadky.append(u"Nové otvory: {}".format(len(nove_otvory)))
@@ -1347,9 +1440,6 @@ if akcia_nove or akcia_upravit or akcia_zmazat:
         if pocet_zmena_tvaru:
             riadky.append(u"   – zmena tvaru (obdĺžnik ↔ kruh): {}{}".format(
                 pocet_zmena_tvaru, vypnute))
-        if upravy_prevzate:
-            riadky.append(u"   – prevzaté ručné otvory: {}{}".format(
-                len(upravy_prevzate), vypnute))
         if upravy_id:
             riadky.append(u"   – doplnenie údajov v {}: {}{}".format(
                 PARAM_LINKID, len(upravy_id), vypnute))
@@ -1358,6 +1448,15 @@ if akcia_nove or akcia_upravit or akcia_zmazat:
         if neoverene_otvory:
             riadky.append(u"   – neoverené (link nie je načítaný): {}".format(
                 len(neoverene_otvory)))
+    if zamknute:
+        riadky.append(u"Zamknuté otvory: {} (z toho nové ručné: {}, prevod z RUCNY: {})"
+                      .format(len(zamknute), pocet_novych_rucnych, pocet_z_rucnych))
+    if presahuje_zamknuty:
+        riadky.append(u"Prvky presahujúce zamknutý otvor (riešiť ručne): {}".format(
+            len(presahuje_zamknuty)))
+    if blizko_zamknuteho:
+        riadky.append(u"Otvory blízko zamknutého otvoru (nespájajú sa): {}".format(
+            len(blizko_zamknuteho)))
     if velke_nove or velke_upravy:
         riadky.append(u"Otvory väčšie ako {:g} mm (posúdi statik): {}".format(
             vysledok["limit"], len(velke_nove) + len(velke_upravy)))
@@ -1370,14 +1469,16 @@ if akcia_nove or akcia_upravit or akcia_zmazat:
         riadky.append(u"Vynechané – obsadené iným používateľom: {}".format(len(obsadene)))
     zlucene_vykonat = sum(len(u["zlucit"]) for u in akcia_upravit)
     riadky.append(u"")
-    riadky.append(u"Vykonať: {} nových, {} upraviť, {} zmazať{}?".format(
+    riadky.append(u"Vykonať: {} nových, {} upraviť, {} zmazať{}, {} zamknúť?".format(
         len(akcia_nove), len(akcia_upravit),
         len(akcia_zmazat) + zlucene_vykonat,
-        u" (vrátane spojených)" if zlucene_vykonat else u""))
+        u" (vrátane spojených)" if zlucene_vykonat else u"",
+        len(akcia_zamknut)))
     odpoved = forms.alert(u"\n".join(riadky), title=u"Auto-shaft – súhrn",
                           options=[u"Vykonať", u"Len report", u"Zrušiť"],
                           warn_icon=False)
     if not odpoved or odpoved == u"Zrušiť":
+        zaloguj(u"zrušené v súhrne")
         script.exit()
     vykonat = odpoved == u"Vykonať"
 
@@ -1447,6 +1548,13 @@ if vykonat:
             if abs(posun) > tol:
                 DB.ElementTransformUtils.MoveElement(doc, inst.Id, d.Multiply(posun))
 
+        for z in akcia_zamknut:
+            z["inst"].LookupParameter(PARAM_ZAMOK).Set(1)
+            if z["dovod"] == "z_rucneho":
+                pl = z["inst"].LookupParameter(PARAM_LINKID)
+                if pl is not None and not pl.IsReadOnly:
+                    pl.Set(u";".join(bez_rucnej_znacky(z["kluce"])))
+
         na_zmazanie.extend(inf["id"] for inf in akcia_zmazat)
         if na_zmazanie:
             doc.Delete(List[DB.ElementId](na_zmazanie))
@@ -1458,10 +1566,12 @@ if vykonat:
     except ChybaRodiny as ex:
         if t.HasStarted() and not t.HasEnded():
             t.RollBack()
+        zaloguj(u"chyba", chyba=ex)
         forms.alert(u"{}\nNič nebolo zmenené.".format(ex), exitscript=True)
     except Exception as ex:
         if t.HasStarted() and not t.HasEnded():
             t.RollBack()
+        zaloguj(u"chyba", chyba=ex)
         forms.alert(u"Chyba pri vykonaní, nič nebolo zmenené:\n{}".format(ex),
                     exitscript=True)
 
@@ -1552,14 +1662,9 @@ if rob_kontrolu:
         output.print_md(u"- Zmena tvaru (obdĺžnik ↔ kruh): **{}**".format(
             pocet_zmena_tvaru))
     output.print_md(u"- Bez kolízie alebo prvok zmazaný: **{}**".format(len(bez_kolizie)))
-    if upravy_prevzate:
-        output.print_md(u"- Prevzaté ručné otvory: **{}**".format(len(upravy_prevzate)))
     if upravy_id:
         output.print_md(u"- Doplnenie údajov v {}: **{}**".format(
             PARAM_LINKID, len(upravy_id)))
-    if rucne_bez_potrubia:
-        output.print_md(u"- Ručné otvory, z ktorých potrubie zmizlo: **{}**".format(
-            len(rucne_bez_potrubia)))
     if neoverene_otvory:
         output.print_md(u"- Neoverené (link nie je načítaný): **{}**".format(
             len(neoverene_otvory)))
@@ -1582,7 +1687,6 @@ if rob_kontrolu:
                 povodne = posun = u"?"
             spojene = u", ".join(odkaz(z["id"]) for z in u["zlucit"]) or u"–"
             riadky.append([odkaz(u.get("nove_id", u["inf"]["id"])),
-                           u"ručný" if u["inf"]["rucny_rect"] is not None else u"–",
                            output.linkify(u["inf"]["wall"].Id),
                            povodne, rozmer_txt(ciel[0], ciel[1], u["tvar"]), posun,
                            u"{} → {}".format(tvar_txt(u["inf"]["tvar"]),
@@ -1591,46 +1695,11 @@ if rob_kontrolu:
                            spojene,
                            uhol_txt(u["uhol"]), statika_txt(ciel), akcia])
         output.print_md(u"#### Posunuté, zmenené a spájané otvory")
-        output.print_table(riadky, columns=[u"Otvor", u"Ručný", u"Stena",
+        output.print_table(riadky, columns=[u"Otvor", u"Stena",
                                             u"Pôvodne", u"Nové",
                                             u"Posun [mm]", u"Zmena tvaru",
                                             u"Spojené otvory (zmažú sa)",
                                             u"Šikmý prechod", u"Statika", u"Akcia"])
-
-    if upravy_prevzate:
-        if not vykonat:
-            akcia = u"len report"
-        elif vysledok["upravit"]:
-            akcia = u"prevzatý"
-        else:
-            akcia = u"neprevzatý (úprava vypnutá)"
-        riadky = []
-        for u in upravy_prevzate:
-            akt = u["inf"]["akt"]
-            ciel = u["ciel"]
-            povodne = rozmer_txt(akt[0], akt[1], u["inf"]["tvar"]) if akt else u"?"
-            zvacseny = akt is not None and (ciel[0] > akt[0] + tol_kontroly
-                                            or ciel[1] > akt[1] + tol_kontroly)
-            riadky.append([odkaz(u["inf"]["id"]), output.linkify(u["inf"]["wall"].Id),
-                           povodne, rozmer_txt(ciel[0], ciel[1], u["tvar"]),
-                           u"áno" if zvacseny else u"nie",
-                           len([k for k in u["kluce"] if rozober_kluc(k)]),
-                           u", ".join(odkaz(z["id"]) for z in u["zlucit"]) or u"–",
-                           akcia])
-        output.print_md(u"#### Prevzaté ručné otvory")
-        output.print_md(u"Ručný rozmer ostáva ako minimum – otvor sa môže len "
-                        u"zväčšiť, nezmenší sa, neposunie ani nezmaže.")
-        output.print_table(riadky, columns=[u"Otvor", u"Stena", u"Ručný rozmer",
-                                            u"Nový rozmer", u"Zväčšený",
-                                            u"Počet prvkov",
-                                            u"Spojené otvory (zmažú sa)", u"Akcia"])
-
-    if rucne_bez_potrubia:
-        output.print_md(u"#### Ručné otvory, z ktorých potrubie zmizlo – ponechané, riešiť ručne")
-        output.print_md(u", ".join(odkaz(inf["id"]) for inf in rucne_bez_potrubia))
-    if prekryte_rucne:
-        output.print_md(u"#### Ručné otvory prekryté iným ručným otvorom – skontrolovať")
-        output.print_md(u", ".join(odkaz(inf["id"]) for inf in prekryte_rucne))
 
     if bez_kolizie:
         if not vykonat:
@@ -1641,8 +1710,12 @@ if rob_kontrolu:
             akcia = u"ponechaný (vypnuté)"
         riadky = []
         for inf in bez_kolizie:
-            stav = u"prvok zmazaný v linku" if inf["stav"] == "zmazany" \
-                else u"prvok už stenou neprechádza"
+            if inf["stav"] == "zmazany":
+                stav = u"prvok zmazaný v linku"
+            elif inf["stav"] == "zamknuty":
+                stav = u"prvky rieši zamknutý otvor"
+            else:
+                stav = u"prvok už stenou neprechádza"
             riadky.append([odkaz(inf["id"]), output.linkify(inf["wall"].Id), stav, akcia])
         output.print_md(u"#### Bez kolízie alebo prvok zmazaný")
         output.print_table(riadky, columns=[u"Otvor", u"Stena", u"Stav", u"Akcia"])
@@ -1653,11 +1726,70 @@ if rob_kontrolu:
                              inf["neoverene"]] for inf in neoverene_otvory],
                            columns=[u"Otvor", u"Stena", u"Počet neoverených prvkov"])
 
-if bez_id:
-    output.print_md(u"### Ručné otvory bez potrubia – ponechané bez zmeny")
-    output.print_md(u"Otvory bez {}, ktorými neprechádza žiadne potrubie z linkov "
-                    u"(napr. rezerva). Plugin ich nemení ani nemaže.".format(PARAM_LINKID))
-    output.print_md(u", ".join(output.linkify(inf["id"]) for inf in bez_id))
+if zamknute or rodiny_bez_zamku:
+    output.print_md(u"### Zamknuté otvory")
+    output.print_md(u"Otvory so zaškrtnutým {} plugin nemení, nemaže a nič do nich "
+                    u"nezapisuje. Prvky, ktoré nimi prechádzajú, sa považujú za "
+                    u"vyriešené.".format(PARAM_ZAMOK))
+    output.print_md(u"- Zamknuté otvory v aktívnom view: **{}**".format(len(zamknute)))
+    output.print_md(u"- Prvky celé v zamknutom otvore: **{}**".format(pocet_v_zamknutom))
+    output.print_md(u"- Prvky presahujúce zamknutý otvor: **{}**".format(
+        len(presahuje_zamknuty)))
+    if na_zamknutie:
+        if not vykonat:
+            akcia = u"len report"
+        else:
+            akcia = u"zamknutý"
+        zamykane = set(z["id"].Value for z in akcia_zamknut)
+        riadky = []
+        for z in na_zamknutie:
+            if not z["da_sa_zamknut"]:
+                stav = u"nezamknutý – rodina nemá parameter {}".format(PARAM_ZAMOK)
+            elif z["id"].Value not in zamykane:
+                stav = u"nezamknutý – obsadený"
+            else:
+                stav = akcia
+            riadky.append([output.linkify(z["id"]), output.linkify(z["wall"].Id),
+                           rozmer_txt(z["akt"][0], z["akt"][1], z["tvar"])
+                           if z["akt"] else u"?",
+                           u"ručne osadený" if z["dovod"] == "novy_rucny"
+                           else u"stará značka RUCNY:", stav])
+        output.print_md(u"#### Novo zamknuté otvory")
+        output.print_table(riadky, columns=[u"Otvor", u"Stena", u"Rozmer [mm]",
+                                            u"Dôvod", u"Akcia"])
+    if presahuje_zamknuty:
+        output.print_md(u"#### Prvky presahujúce zamknutý otvor – riešiť ručne")
+        output.print_md(u"Prvok s odsadením zasahuje do zamknutého otvoru, ale trčí "
+                        u"z neho. Nový otvor sa preň neosadí.")
+        output.print_table(presahuje_zamknuty,
+                           columns=[u"Link", u"ID prvku", u"Kategória", u"Stena",
+                                    u"Zamknutý otvor", u"Presah [mm]"])
+    if blizko_zamknuteho:
+        riadky = []
+        for druh, zaznam, zid in blizko_zamknuteho:
+            if druh == "novy":
+                eid = osadene_ids.get(id(zaznam))
+                otvor = output.linkify(eid) if eid is not None else u"nový (neosadený)"
+                stena = zaznam["wall"].Id
+            else:
+                otvor = odkaz(zaznam.get("nove_id", zaznam["inf"]["id"]))
+                stena = zaznam["inf"]["wall"].Id
+            riadky.append([otvor, output.linkify(stena), output.linkify(zid)])
+        output.print_md(u"#### Otvory bližšie k zamknutému ako {:g} mm – nespájajú sa, "
+                        u"posúdiť".format(vysledok["medzera"]))
+        output.print_table(riadky, columns=[u"Otvor", u"Stena", u"Zamknutý otvor"])
+    if rob_nove:
+        ids_stien = set(w.Id.Value for w in steny)
+        prazdne = [z for z in zamknute.values()
+                   if z["prvky"] == 0 and z["wall"].Id.Value in ids_stien]
+        if prazdne:
+            output.print_md(u"#### Zamknuté otvory bez prvku z vybraných linkov – "
+                            u"ponechané")
+            output.print_md(u", ".join(output.linkify(z["id"]) for z in prazdne))
+    if rodiny_bez_zamku:
+        output.print_md(u"**Pozor:** rodiny {} nemajú inštančný parameter {} (Yes/No). "
+                        u"Otvory z nich sa nedajú zamknúť – doplň parameter do "
+                        u"rodiny.".format(u", ".join(rodiny_bez_zamku), PARAM_ZAMOK))
 if obsadene:
     output.print_md(u"### Vynechané – obsadené iným používateľom")
     output.print_table(obsadene, columns=[u"Prvok", u"Dôsledok"])
@@ -1675,3 +1807,20 @@ if chyby_geometrie:
 if steny_preskocene:
     output.print_md(u"### Oblúkové steny – preskočené")
     output.print_md(u", ".join(output.linkify(w.Id) for w in steny_preskocene))
+
+zaloguj(u"vykonané" if vykonat else (u"len report" if bol_suhrn
+                                     else u"nič na vykonanie"), {
+    u"view": str(view.ViewType),
+    u"steny": len(steny),
+    u"linky": len(linky),
+    u"nove": len(osadene_ids) if vykonat else len(nove_otvory),
+    u"upravene": len(akcia_upravit) if vykonat else len(upravy),
+    u"zmazane": len(zmazane_ids) if vykonat else len(bez_kolizie),
+    u"kontrolovane": len(info_otvorov),
+    u"zamknute": len(zamknute),
+    u"novo_zamknute": len(akcia_zamknut) if vykonat else len(na_zamknutie),
+    u"presahuje_zamknuty": len(presahuje_zamknuty),
+    u"v_stene": len(v_stene),
+    u"chyby_geometrie": len(chyby_geometrie),
+    u"varovania": len(varovania.spravy) if varovania else 0,
+})
