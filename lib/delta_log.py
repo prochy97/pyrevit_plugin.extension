@@ -15,8 +15,8 @@ import datetime
 import io
 import os
 
-# napr. u"\\\\server\\BIM\\DELTA_SK_logy" – prázdne = len lokálny log
-ZDIELANY_PRIECINOK = u""
+# spoločný log na file serveri – prázdne = len lokálny log
+ZDIELANY_PRIECINOK = u"\\\\srv-sk1-file1\\sk\\TEMP\\DEL_RVT_X\\Export\\Log_plugin"
 
 LOKALNY_PRIECINOK = os.path.join(
     os.environ.get("APPDATA") or os.path.expanduser("~"), "DELTA_SK", "logy")
